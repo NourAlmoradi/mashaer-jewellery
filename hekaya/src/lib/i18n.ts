@@ -312,6 +312,7 @@ export const translations = {
     en: "Thank you. We'll send shipping details to your email shortly.",
   },
   order_number: { ar: "رقم الطلب", en: "Order Number" },
+  order_not_found: { ar: "لم يتم العثور على الطلب", en: "Order not found" },
   view_qr: { ar: "عرض بطاقة QR الخاصة بك", en: "View Your QR Card" },
   back_home: { ar: "العودة للرئيسية", en: "Back to Home" },
 
@@ -835,6 +836,3 @@ export type TKey = keyof typeof translations;
 export function t(key: TKey, locale: Locale): string {
   return translations[key][locale];
 }
-
-export const dirOf = (locale: Locale): "rtl" | "ltr" =>
-  locale === "ar" ? "rtl" : "ltr";

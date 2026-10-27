@@ -56,7 +56,12 @@ export function ProductDetail({ product }: { product: Product }) {
   };
 
   const related = allProducts
-    .filter((p) => p.id !== product.id && p.categoryId === product.categoryId)
+    .filter(
+      (p) =>
+        p.isActive &&
+        p.id !== product.id &&
+        p.categoryId === product.categoryId,
+    )
     .slice(0, 4);
 
   return (

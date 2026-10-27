@@ -95,6 +95,8 @@ function AccountPageInner() {
   const [addrForm, setAddrForm] = useState<AddressInput>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null); // null = new
   const [showAddrForm, setShowAddrForm] = useState(false);
+  const [addrToDelete, setAddrToDelete] = useState<string | null>(null);
+  const [deletingAddr, setDeletingAddr] = useState(false);
 
   useEffect(() => {
     if (user && !addressesLoaded) void loadAddresses();
@@ -207,8 +209,19 @@ function AccountPageInner() {
       );
     }
   };
-  const deleteAddr = (id: string) => {
-    void removeAddress(id);
+  const deleteAddr = async () => {
+    if (!addrToDelete) return;
+    setDeletingAddr(true);
+    try {
+      await removeAddress(addrToDelete);
+      setAddrToDelete(null);
+    } catch {
+      toast.error(
+        locale === "ar" ? "تعذّر حذف العنوان" : "Could not delete address",
+      );
+    } finally {
+      setDeletingAddr(false);
+    }
   };
 
   if (loading || redirecting) {
@@ -632,7 +645,7 @@ function AccountPageInner() {
                     <Pencil className="h-4 w-4" />
                   </button>
                   <button
-                    onClick={() => deleteAddr(addr.id)}
+                    onClick={() => setAddrToDelete(addr.id)}
                     className="grid h-8 w-8 place-items-center rounded-md text-[var(--color-ink-muted)] hover:bg-rose-50 hover:text-rose-500 transition"
                     aria-label="Delete"
                   >
@@ -777,6 +790,18 @@ function AccountPageInner() {
         confirmLabel={locale === "ar" ? "حذف الحساب" : "Delete account"}
         onConfirm={deleteAccount}
         onCancel={() => setConfirmDeleteAccount(false)}
+      />
+      <ConfirmDialog
+        open={addrToDelete !== null}
+        busy={deletingAddr}
+        title={locale === "ar" ? "حذف العنوان" : "Delete address"}
+        message={
+          locale === "ar"
+            ? "سيُحذف هذا العنوان من عناوينك المحفوظة."
+            : "This address will be removed from your saved addresses."
+        }
+        onConfirm={deleteAddr}
+        onCancel={() => setAddrToDelete(null)}
       />
     </div>
   );

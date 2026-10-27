@@ -6,7 +6,7 @@ import { Menu, Search, ShoppingBag, User } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { useT } from "@/lib/useT";
 import { cn } from "@/lib/utils";
-import { useCartStore } from "@/stores/cart.store";
+import { useCartStore, useCartCount } from "@/stores/cart.store";
 import { useAuth } from "@/lib/supabase/useAuth";
 import { MobileMenu } from "./MobileMenu";
 import { SearchOverlay } from "./SearchOverlay";
@@ -24,9 +24,7 @@ export function Header({ overlay = false }: HeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const setCartOpen = useCartStore((s) => s.setOpen);
-  const count = useCartStore((s) =>
-    s.items.reduce((sum, item) => sum + item.qty, 0),
-  );
+  const count = useCartCount();
   const { profile } = useAuth();
   const isAdmin = profile?.isAdmin ?? false;
   const closeMenu = useCallback(() => setMenuOpen(false), []);

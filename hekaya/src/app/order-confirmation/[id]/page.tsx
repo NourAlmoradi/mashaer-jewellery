@@ -78,7 +78,9 @@ export default function OrderConfirmation({
   if (!order) {
     return (
       <div className="container-h py-20 text-center">
-        <h1 className="font-display text-3xl font-semibold">Order not found</h1>
+        <h1 className="font-display text-3xl font-semibold">
+          {t("order_not_found")}
+        </h1>
         <Link href="/" className="btn btn-gold btn-lg mt-6">
           {t("back_home")}
         </Link>

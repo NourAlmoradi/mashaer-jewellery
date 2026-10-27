@@ -25,11 +25,6 @@ export function useProductBySlug(slug: string): Product | undefined {
   return useMemo(() => all.find((p) => p.slug === slug), [all, slug]);
 }
 
-export function useProductById(id: string): Product | undefined {
-  const all = useProducts();
-  return useMemo(() => all.find((p) => p.id === id), [all, id]);
-}
-
 /** True while the catalog is still loading from Supabase for the first time. */
 export function useCatalogLoading(): boolean {
   const status = useCatalogStore((s) => s.status);

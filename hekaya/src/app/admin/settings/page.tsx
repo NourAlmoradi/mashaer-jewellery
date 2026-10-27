@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Globe as GlobeRaw, Store as StoreRaw } from "lucide-react";
+import { Globe, Store } from "lucide-react";
 import { useT } from "@/lib/useT";
 import {
   useAdminSettings,
@@ -22,8 +22,8 @@ export default function AdminSettingsPage() {
     label: string;
     Icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: "store", label: t("admin_tab_store"), Icon: StorefrontIcon },
-    { id: "shipping", label: t("admin_tab_shipping"), Icon: GlobeIcon },
+    { id: "store", label: t("admin_tab_store"), Icon: Store },
+    { id: "shipping", label: t("admin_tab_shipping"), Icon: Globe },
   ];
 
   return (
@@ -71,6 +71,7 @@ function StoreTab() {
   const store = useAdminSettings((s) => s.store);
   const setStore = useAdminSettings((s) => s.setStore);
   const [form, setForm] = useState<AdminStoreInfo>(store);
+  const [saving, setSaving] = useState(false);
 
   // The settings row loads asynchronously; sync the draft when it arrives so
   // saving can never overwrite the DB with the stale built-in defaults.
@@ -82,6 +83,7 @@ function StoreTab() {
     setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
+    setSaving(true);
     try {
       await setStore(form);
       toast.success(t("admin_settings_saved"));
@@ -91,6 +93,8 @@ function StoreTab() {
           ? "تعذّر الحفظ — تأكد من صلاحيات المدير"
           : "Could not save — check admin permissions",
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -131,7 +135,7 @@ function StoreTab() {
           onChange={(v) => update("address", v)}
         />
       </div>
-      <SaveButton onClick={save} label={t("admin_save_store")} />
+      <SaveButton onClick={save} label={t("admin_save_store")} busy={saving} />
     </SettingsCard>
   );
 }
@@ -142,6 +146,7 @@ function ShippingTab() {
   const shipping = useAdminSettings((s) => s.shipping);
   const setShipping = useAdminSettings((s) => s.setShipping);
   const [form, setForm] = useState<AdminShipping>(shipping);
+  const [saving, setSaving] = useState(false);
 
   // Same stale-draft guard as StoreTab.
   useEffect(() => {
@@ -152,6 +157,7 @@ function ShippingTab() {
     setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
+    setSaving(true);
     try {
       await setShipping(form);
       toast.success(t("admin_settings_saved"));
@@ -161,6 +167,8 @@ function ShippingTab() {
           ? "تعذّر الحفظ — تأكد من صلاحيات المدير"
           : "Could not save — check admin permissions",
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -187,7 +195,7 @@ function ShippingTab() {
           />
         ))}
       </div>
-      <SaveButton onClick={save} label={t("admin_save_shipping")} />
+      <SaveButton onClick={save} label={t("admin_save_shipping")} busy={saving} />
     </SettingsCard>
   );
 }
@@ -284,25 +292,21 @@ function NumberInput({
 function SaveButton({
   onClick,
   label,
+  busy,
 }: {
   onClick: () => void;
   label: string;
+  busy: boolean;
 }) {
   return (
     <div className="mt-6 flex justify-end">
       <button
         onClick={onClick}
-        className="rounded-md bg-[#c9a96e] px-5 py-2.5 text-sm font-semibold text-[#1a1a1a] transition hover:bg-[#b8985d]"
+        disabled={busy}
+        className="rounded-md bg-[#c9a96e] px-5 py-2.5 text-sm font-semibold text-[#1a1a1a] transition hover:bg-[#b8985d] disabled:opacity-50"
       >
         {label}
       </button>
     </div>
   );
-}
-
-function StorefrontIcon(p: { className?: string }) {
-  return <StoreRaw {...p} />;
-}
-function GlobeIcon(p: { className?: string }) {
-  return <GlobeRaw {...p} />;
 }

@@ -22,7 +22,7 @@ type AddressesState = {
   add: (input: AddressInput) => Promise<void>;
   /** Update an address by id. */
   edit: (id: string, input: AddressInput) => Promise<void>;
-  /** Remove an address by id (optimistic). */
+  /** Remove an address by id. */
   remove: (id: string) => Promise<void>;
   clear: () => void;
 };
@@ -68,8 +68,9 @@ export const useAddressesStore = create<AddressesState>()((set, get) => ({
     await get().load();
   },
   remove: async (id) => {
-    set((s) => ({ addresses: s.addresses.filter((a) => a.id !== id) }));
+    // Drop it only after the delete lands, so a failed delete stays on screen.
     await deleteAddress(createClient(), id);
+    set((s) => ({ addresses: s.addresses.filter((a) => a.id !== id) }));
   },
   clear: () => set({ addresses: [], loaded: false }),
 }));
