@@ -55,12 +55,8 @@ export function Footer({ compact = false }: { compact?: boolean }) {
   // Strip leading "@" or "/" so we can safely compose social URLs.
   const igHandle = instagram.replace(/^[@/]+/, "").trim();
   const fbHandle = facebook.replace(/^[@/]+/, "").trim();
-  const igUrl = igHandle
-    ? `https://instagram.com/${igHandle}`
-    : "https://instagram.com";
-  const fbUrl = fbHandle
-    ? `https://facebook.com/${fbHandle}`
-    : "https://facebook.com";
+  const igUrl = igHandle ? `https://instagram.com/${igHandle}` : null;
+  const fbUrl = fbHandle ? `https://facebook.com/${fbHandle}` : null;
   return (
     <footer className="mt-1 bg-[var(--color-bg-dark)] text-white/80">
       <div className={compact ? "container-h grid grid-cols-2 gap-x-6 gap-y-8 py-10 lg:grid-cols-4 lg:gap-12 lg:py-16 [&_li_a]:inline-flex [&_li_a]:min-h-10 [&_li_a]:items-center" : "container-h grid grid-cols-1 gap-12 py-16 md:grid-cols-2 lg:grid-cols-4"}>
@@ -71,12 +67,16 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             {t("footer_about_d")}
           </p>
           <div className="flex items-center gap-3 pt-2">
-            <SocialLink href={igUrl} label="Instagram">
-              <InstagramIcon className="h-4 w-4" />
-            </SocialLink>
-            <SocialLink href={fbUrl} label="Facebook">
-              <FacebookIcon className="h-4 w-4" />
-            </SocialLink>
+            {igUrl && (
+              <SocialLink href={igUrl} label="Instagram">
+                <InstagramIcon className="h-4 w-4" />
+              </SocialLink>
+            )}
+            {fbUrl && (
+              <SocialLink href={fbUrl} label="Facebook">
+                <FacebookIcon className="h-4 w-4" />
+              </SocialLink>
+            )}
             {waUrl && (
               <SocialLink href={waUrl} label={t("footer_whatsapp_label")}>
                 <WhatsAppIcon className="h-4 w-4" />

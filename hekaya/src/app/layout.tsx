@@ -100,7 +100,7 @@ const organizationJsonLd = {
   logo: `${SITE_URL}/logo.jpeg`,
   slogan: "Some Feelings Deserve Eternity",
   areaServed: "AE",
-  email: "hello@mashaerjewellery.com",
+  email: "Mashaer.jewellery@gmail.com",
 };
 
 const websiteJsonLd = {

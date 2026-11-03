@@ -142,7 +142,8 @@ export function safeRedirectPath(value: string | null | undefined): string {
  * of offering the customer a dead link.
  */
 export function whatsappUrl(phone?: string, message?: string): string | null {
-  const digits = (phone ?? "").replace(/\D/g, "");
+  // wa.me rejects the "00" international prefix, so "00971…" becomes "971…".
+  const digits = (phone ?? "").replace(/\D/g, "").replace(/^00/, "");
   // A UAE mobile is 12 digits with the country code (971 5X XXX XXXX). Anything
   // shorter than a plausible international number is treated as unconfigured.
   if (digits.length < 8) return null;
