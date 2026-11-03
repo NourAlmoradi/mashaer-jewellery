@@ -45,7 +45,7 @@ export type Product = {
   isBestseller?: boolean;
   isFeatured?: boolean;
   isActive: boolean;
-  // No `stock` field: every piece is made to order (see migration 0003).
+  // No `stock` field: every piece is made to order.
   variations?: ProductVariation[];
   createdAt?: string;
   // Visual placeholder colour for shimmer cards (no real images yet)
@@ -90,8 +90,8 @@ export const ORDER_STATUSES: readonly OrderStatus[] = [
 
 /**
  * Which statuses an order may move to. Mirrors the `guard_order_status`
- * trigger (migration 0009), which is the real enforcement point; this only
- * keeps the UI from offering a move the server will reject.
+ * trigger, which is the real enforcement point; this only keeps the UI from
+ * offering a move the server will reject.
  */
 export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ["paid", "processing", "cancelled"],

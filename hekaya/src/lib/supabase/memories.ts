@@ -189,7 +189,7 @@ export async function saveMemory(
   if (error) {
     // Legacy deployment: save_memory still raises 'Wrong PIN' and returns void.
     // Treat it as a wrong PIN with an unknown remaining-attempt count so the UI
-    // keeps working before migration 0006 has been applied.
+    // keeps working against a save_memory that predates the status row.
     if (/wrong pin/i.test(error.message ?? "")) {
       return { status: "wrong", attemptsLeft: null };
     }

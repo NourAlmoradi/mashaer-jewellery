@@ -22,7 +22,7 @@ export const runtime = "nodejs"; // resend SDK needs Node, not Edge
  */
 
 // Deliberately generous vs the client's 500-char counter, but bounded — this
-// matches the CHECK constraints in migration 0004.
+// matches the CHECK constraints on `contact_messages`.
 const MAX = { name: 120, email: 255, message: 2000 };
 const TOPICS = new Set(["order", "qr", "custom", "general", "other"]);
 

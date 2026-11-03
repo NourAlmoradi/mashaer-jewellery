@@ -1,7 +1,7 @@
 -- =====================================================================
 -- MASHAER JEWELLERY — schema upgrade + seed. Run in Supabase → SQL Editor.
 -- Idempotent. Seeds categories only; products and collections are owner-managed.
--- Upgrades an EXISTING database; put new changes in migrations/, not here.
+-- Runs after supabase/migrations/ (the full schema); new schema changes go there.
 -- =====================================================================
 
 begin;
@@ -480,7 +480,7 @@ begin
   end loop;
 
   -- --------------------------------------------------------------
-  -- Shipping (see migration 0005 for the unknown-emirate reasoning)
+  -- Shipping. An unknown emirate raises; it never falls back to a rate.
   -- --------------------------------------------------------------
   select coalesce(data->'shipping', '{}'::jsonb) into v_rates
   from public.admin_settings where id = 1;
@@ -586,11 +586,12 @@ drop policy if exists "owner reads memory photos"    on storage.objects;
 drop policy if exists "owner uploads memory photos"  on storage.objects;
 drop policy if exists "owner deletes memory photos"  on storage.objects;
 
--- Memory photos are served by public URL, which needs a public bucket; set it
--- here so a fresh environment doesn't need a manual dashboard toggle. The
--- unguessable "<token>/<uuid>" path is the only capability to a photo.
+-- Both buckets are served by public URL, so a fresh environment needs no
+-- dashboard toggle. A memory photo's unguessable "<token>/<uuid>" path is the
+-- only capability to it.
 insert into storage.buckets (id, name, public)
-  values ('memory-photos', 'memory-photos', true)
+  values ('memory-photos', 'memory-photos', true),
+         ('product-images', 'product-images', true)
   on conflict (id) do update set public = true;
 
 -- ---------------------------------------------------------------------

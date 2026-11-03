@@ -265,27 +265,25 @@ npm run dev
    SUPABASE_SERVICE_ROLE_KEY=eyJ...
    ```
 
-### 4.2 Run the Database Schema
+### 4.2 Build the Database Schema
 
-Go to Supabase → SQL Editor → paste and run all `CREATE TABLE` statements from `docs/02_TECH_ARCHITECTURE.md`.
+The full schema — tables, enums, functions, triggers and RLS policies, including the trigger on `auth.users` and the `storage.objects` policies — lives in `hekaya/supabase/migrations/`. The SQL in `docs/02_TECH_ARCHITECTURE.md` and `docs/05_SECURITY_AUTH.md` is the original design, not the live schema; do not run it.
 
-Tables to create: `profiles`, `categories`, `products`, `product_variations`, `orders`, `order_items`, `qr_memories`, `memory_photos`, `wishlist`, `addresses`
+From `hekaya/`, with Docker Desktop running:
 
-### 4.3 Enable Row Level Security (RLS)
+```bash
+npx supabase login
+npx supabase link --project-ref <new-project-ref>
+npx supabase db push --remote --include-seed
+```
 
-Run the RLS policies from `docs/05_SECURITY_AUTH.md` to secure all tables.
+`--include-seed` runs `supabase/seed.sql` after the migrations: categories, the admin settings row, and the public `product-images` and `memory-photos` buckets. The private `bespoke-references` bucket is created by the app on first upload.
 
-### 4.4 Set Up Supabase Storage (Image Storage)
+### 4.3 Changing the Schema
 
-In Supabase Dashboard → Storage:
+Every schema change is a new file in `hekaya/supabase/migrations/` (`npx supabase migration new <name>`), applied with `npx supabase db push --remote`. A change made only in the SQL Editor drifts from the repo; if one happens, capture it with `npx supabase db pull --remote`.
 
-1. Create bucket: `mashaer-images` (make it public)
-2. Inside the bucket, use these prefixes:
-   - `products/` — product images
-   - `memories/` — memory photos (max 3 per QR)
-   - `qr-codes/` — generated QR code images
-
-### 4.5 Seed Initial Data (Optional)
+### 4.4 Seed Initial Data (Optional)
 
 After creating tables, insert some test products to replace `src/data/products.ts` placeholder data.
 
