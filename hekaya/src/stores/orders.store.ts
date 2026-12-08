@@ -8,12 +8,17 @@ import {
   updateOrderStatus as dbUpdateOrderStatus,
 } from "@/lib/supabase/orders";
 import type { NewOrderInput } from "@/lib/supabase/orders";
+import { HOURLY, registerFreshness, type FreshnessSource } from "@/lib/freshness";
 import type { Order } from "@/types";
 
 type OrdersState = {
   orders: Order[];
   loaded: boolean;
   loading: boolean;
+  /** The first read failed, so `orders` is unknown rather than empty. */
+  failed: boolean;
+  /** When orders were last read successfully. */
+  loadedAt: number | null;
   /** Load orders visible to the current user (RLS-scoped). */
   load: () => Promise<void>;
   /** Force a re-fetch. */
@@ -32,22 +37,26 @@ export const useOrdersStore = create<OrdersState>()((set, get) => ({
   orders: [],
   loaded: false,
   loading: false,
+  failed: false,
+  loadedAt: null,
   load: async () => {
     if (get().loading) return;
     set({ loading: true });
     try {
       const orders = await fetchOrders(createClient());
-      set({ orders, loaded: true, loading: false });
+      set({ orders, loaded: true, loading: false, failed: false, loadedAt: Date.now() });
     } catch {
-      set({ loaded: true, loading: false });
+      // Orders already on screen stay there with no message.
+      set({ loading: false, failed: !get().loaded });
     }
   },
   refresh: async () => {
     try {
       const orders = await fetchOrders(createClient());
-      set({ orders, loaded: true });
+      set({ orders, loaded: true, failed: false, loadedAt: Date.now() });
     } catch {
-      /* ignore */
+      // A load still in flight decides the outcome itself.
+      if (!get().loaded && !get().loading) set({ failed: true });
     }
   },
   addOrder: async (input) => {
@@ -87,17 +96,18 @@ export const useOrdersStore = create<OrdersState>()((set, get) => ({
   },
 }));
 
-// Reload orders when auth changes (sign-in shows your orders, sign-out clears).
-// The callback runs while Supabase holds its auth lock, so any Supabase call
-// made directly here would deadlock until the lock times out. Defer with
-// setTimeout(0) so the work runs after the lock is released.
+export const ordersFreshness: FreshnessSource = {
+  key: "orders",
+  loadedAt: () => useOrdersStore.getState().loadedAt,
+  failed: () => useOrdersStore.getState().failed,
+  // A visitor has no orders to re-read; getSession() reads the local session.
+  refresh: async () => {
+    const { data } = await createClient().auth.getSession();
+    if (data.session) await useOrdersStore.getState().refresh();
+  },
+};
+
+// A change of user reloads the page (userSwitch.ts), so the store never outlives its user.
 if (typeof window !== "undefined") {
-  const supabase = createClient();
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT") {
-      useOrdersStore.setState({ orders: [], loaded: true });
-    } else {
-      setTimeout(() => void useOrdersStore.getState().refresh(), 0);
-    }
-  });
+  registerFreshness(ordersFreshness, HOURLY);
 }

@@ -449,6 +449,64 @@ html[dir="rtl"] .reveal-right {
   }
 }
 
+/* Loading skeletons. `.sk-delayed` keeps a group invisible for its first 0.2 s,
+   so data that arrives quickly never flashes one. In a layer, so utilities
+   such as `rounded-*` can still shape a block. */
+@layer components {
+  .sk {
+    position: relative;
+    overflow: hidden;
+    background: var(--sk-base, #efe6dc);
+    border-radius: 6px;
+  }
+  .sk::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      var(--sk-light, rgba(255, 251, 240, 0.85)) 50%,
+      transparent 70%
+    );
+    transform: translateX(100%);
+    animation: sk-sweep-rtl 1.25s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+  [dir="ltr"] .sk::after {
+    transform: translateX(-100%);
+    animation-name: sk-sweep-ltr;
+  }
+  .sk-dark {
+    --sk-base: #24211d;
+    --sk-light: rgba(201, 169, 110, 0.16);
+  }
+  .sk-delayed {
+    opacity: 0;
+    animation: sk-appear 0.16s linear 0.2s forwards;
+  }
+}
+@keyframes sk-sweep-rtl {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sk-sweep-ltr {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes sk-appear {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* Scrollbar polish */
 ::-webkit-scrollbar {
   width: 10px;

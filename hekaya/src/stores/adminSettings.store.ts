@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createClient } from "@/lib/supabase/client";
+import { HOURLY, registerFreshness, type FreshnessSource } from "@/lib/freshness";
 
 export type AdminStoreInfo = {
   email: string;
@@ -27,8 +28,17 @@ export type AdminSettingsState = {
   store: AdminStoreInfo;
   shipping: AdminShipping;
   loaded: boolean;
+  /** The first read failed: `store` and `shipping` are the defaults, not the saved row. */
+  failed: boolean;
+  /** When the settings were last read successfully. */
+  loadedAt: number | null;
+  /** Read the row unless it is already loaded. */
   load: () => Promise<void>;
+  /** Always read the row. */
+  refresh: () => Promise<void>;
+  /** Writes the whole row, so it throws before writing while the saved row has not been read. */
   setStore: (s: Partial<AdminStoreInfo>) => Promise<void>;
+  /** Writes the whole row, so it throws before writing while the saved row has not been read. */
   setShipping: (sh: Partial<AdminShipping>) => Promise<void>;
 };
 
@@ -76,8 +86,13 @@ async function persistSettings(data: SettingsData) {
 export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
   ...defaults,
   loaded: false,
+  failed: false,
+  loadedAt: null,
   load: async () => {
     if (get().loaded) return;
+    await get().refresh();
+  },
+  refresh: async () => {
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -91,15 +106,20 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
         store: { ...defaults.store, ...saved.store },
         shipping: { ...defaults.shipping, ...saved.shipping },
         loaded: true,
+        failed: false,
+        loadedAt: Date.now(),
       });
     } catch {
-      set({ loaded: true });
+      // Saved values already on screen stay. Otherwise the defaults are not the
+      // shop's settings, so `loaded` stays false and nothing can be saved.
+      if (!get().loaded) set({ failed: true });
     }
   },
   // Update optimistically, then await the DB write so the caller can surface a
   // real error (e.g. a rejected write) instead of a false "Saved". Roll back the
   // optimistic value on failure so the UI never keeps showing unsaved data.
   setStore: async (s) => {
+    if (!get().loaded) throw new Error("Settings have not been read");
     const prev = get().store;
     const store = { ...prev, ...s };
     set({ store });
@@ -111,6 +131,7 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
     }
   },
   setShipping: async (sh) => {
+    if (!get().loaded) throw new Error("Settings have not been read");
     const prev = get().shipping;
     const shipping = { ...prev, ...sh };
     set({ shipping });
@@ -123,8 +144,16 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
   },
 }));
 
+export const settingsFreshness: FreshnessSource = {
+  key: "settings",
+  loadedAt: () => useAdminSettings.getState().loadedAt,
+  failed: () => useAdminSettings.getState().failed,
+  refresh: () => useAdminSettings.getState().refresh(),
+};
+
 // Public consumers (Footer, Contact, Checkout) read these values, so load the
 // single settings row once as soon as the store is first used in the browser.
 if (typeof window !== "undefined") {
   void useAdminSettings.getState().load();
+  registerFreshness(settingsFreshness, HOURLY);
 }

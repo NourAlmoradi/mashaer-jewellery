@@ -369,7 +369,6 @@ export const translations = {
   },
   admin_view_store: { ar: "عرض المتجر", en: "View Store" },
   admin_sign_out: { ar: "تسجيل الخروج", en: "Sign Out" },
-  admin_signed_out: { ar: "تم تسجيل الخروج", en: "Signed out" },
 
   // Admin — dashboard
   admin_orders_today: { ar: "طلبات اليوم", en: "Orders Today" },
@@ -504,6 +503,35 @@ export const translations = {
     en: "Sorry for the interruption. You can try again, or head back to the homepage.",
   },
   try_again: { ar: "حاول مرة أخرى", en: "Try again" },
+  load_failed_title: { ar: "تعذّر تحميل البيانات", en: "Couldn't load this" },
+  load_failed_body: {
+    ar: "تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
+    en: "Check your connection and try again.",
+  },
+  order_load_failed_body: {
+    ar: "تعذّر عرض تفاصيل الطلب الآن. تحقق من اتصالك وحاول مرة أخرى، أو افتح طلباتك من حسابك.",
+    en: "We can't show this order right now. Check your connection and try again, or open your orders from your account.",
+  },
+  settings_load_failed: {
+    ar: "تعذّر تحميل الإعدادات، فلم نعرضها حتى لا تُحفظ قيم خاطئة.",
+    en: "Couldn't load the settings, so they aren't shown and no wrong values can be saved.",
+  },
+  admin_catalog_load_failed: {
+    ar: "تعذّر تحميل المنتجات والمجموعات.",
+    en: "Couldn't load products and collections.",
+  },
+  admin_orders_load_failed: {
+    ar: "تعذّر تحميل الطلبات.",
+    en: "Couldn't load orders.",
+  },
+  admin_memories_load_failed: {
+    ar: "تعذّر تحميل حالة الذكريات.",
+    en: "Couldn't load memory status.",
+  },
+  admin_profiles_load_failed: {
+    ar: "تعذّر تحميل الحسابات المسجّلة، فيظهر هنا من طلب فقط.",
+    en: "Couldn't load registered accounts, so only customers with orders are shown.",
+  },
   // Cart stepper aria-labels — these were untranslated English, which matters
   // for Arabic screen-reader users (M6/M17).
   decrease_qty: { ar: "تقليل الكمية", en: "Decrease quantity" },
@@ -677,6 +705,12 @@ export const translations = {
     ar: "تغيّرت أسعار بعض المنتجات وحدّثنا سلتك — يرجى المراجعة والمحاولة مجددًا.",
     en: "Some prices changed and we updated your cart — please review and try again.",
   },
+  checkout_item_removed: {
+    ar: 'أزلنا "{name}" من سلتك لأنه لم يعد متوفراً.',
+    en: 'We removed "{name}" from your cart because it is no longer available.',
+  },
+  checkout_rates_loading: { ar: "جاري تحميل أسعار الشحن…", en: "Loading delivery rates…" },
+  splash_skip: { ar: "تخطّي", en: "Skip" },
   contact_whatsapp_title: {
     ar: "تحدّثي معنا على واتساب",
     en: "Chat on WhatsApp",

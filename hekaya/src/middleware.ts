@@ -2,9 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /**
- * Refreshes the Supabase auth session on every request and writes the rotated
- * cookies back onto the response. @supabase/ssr needs this so server components
- * and route handlers always read a fresh, non-expired session.
+ * Refreshes an expired Supabase session and writes the rotated cookies back
+ * onto the response, so server components and route handlers read a fresh one.
  */
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -28,8 +27,9 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  // Touch the session so an expired access token gets refreshed here.
-  await supabase.auth.getUser();
+  // Refreshes an expired token, then checks its signature locally (no auth
+  // server call with asymmetric keys). A malformed token throws; the page still renders.
+  await supabase.auth.getClaims().catch(() => {});
 
   return response;
 }
@@ -42,6 +42,6 @@ export const config = {
   // client's own refresh, wedging the shared Supabase auth lock so every later
   // query hangs (the "stuck on loading" memory + account pages).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|memory|qr|api/memory|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|memory|qr|api/memory|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp4)$).*)",
   ],
 };

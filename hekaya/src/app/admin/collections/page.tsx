@@ -17,10 +17,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/useT";
-import { useCatalogStore } from "@/stores/catalog.store";
+import { catalogFreshness, useCatalogStore } from "@/stores/catalog.store";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 import { useCollections } from "@/lib/useCollections";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { PlaceholderJewel } from "@/components/ui/PlaceholderJewel";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -37,6 +39,8 @@ export default function AdminCollections() {
   const { t, locale } = useT();
   const collections = useCollections({ includeInactive: true });
   const allProducts = useProducts();
+  const state = useCatalogState();
+  useFreshness(catalogFreshness, EVERY_RETURN, true);
   const saveCollection = useCatalogStore((s) => s.saveCollection);
   const reorderCollections = useCatalogStore((s) => s.reorderCollections);
   const deleteCollectionCascade = useCatalogStore(
@@ -267,8 +271,9 @@ export default function AdminCollections() {
           <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
             {locale === "ar" ? "المجموعات" : "Collections"}
           </h1>
-          <p className="mt-1 text-sm text-white/50">
-            {collections.length} {locale === "ar" ? "مجموعة" : "collections"}
+          <p className="mt-1 min-h-5 text-sm text-white/50">
+            {state === "ready" &&
+              `${collections.length} ${locale === "ar" ? "مجموعة" : "collections"}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -446,7 +451,24 @@ export default function AdminCollections() {
           );
         })}
 
-        {filtered.length === 0 && (
+        {state === "loading" &&
+          Array.from({ length: 3 }, (_, i) => (
+            <div
+              key={i}
+              aria-hidden
+              data-skeleton
+              className="sk-delayed sk-dark overflow-hidden rounded-xl border border-white/10 bg-[#141414]"
+            >
+              <Skeleton className="aspect-[16/9] rounded-none" />
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="mt-4 h-8 w-1/3" />
+              </div>
+            </div>
+          ))}
+
+        {state === "ready" && filtered.length === 0 && (
           <div className="col-span-full rounded-xl border border-white/5 bg-[#141414] p-10 text-center text-sm text-white/40">
             {locale === "ar"
               ? "لا توجد نتائج."

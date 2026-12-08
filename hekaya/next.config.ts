@@ -19,13 +19,14 @@ const securityHeaders = [
 // Allow next/image to optimize images served from Supabase Storage
 // (admin-uploaded product photos). Derived from the Supabase URL so it keeps
 // working if the project ref changes.
-const supabaseHost = (() => {
+const supabaseUrl = (() => {
   try {
-    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname;
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
   } catch {
     return undefined;
   }
 })();
+const supabaseHost = supabaseUrl?.hostname;
 
 const supabaseOrigin = supabaseHost ? `https://${supabaseHost}` : "";
 const supabaseWs = supabaseHost ? `wss://${supabaseHost}` : "";
@@ -62,13 +63,17 @@ const nextConfig: NextConfig = {
   // silencing the "multiple lockfiles" warning.
   outputFileTracingRoot: path.join(__dirname),
   images: {
-    qualities: [70, 75, 82, 90, 92],
-    ...(supabaseHost
+    // Keep every listed value: an image that asks for one removed from here breaks.
+    qualities: [70, 75, 82, 90, 92, 95],
+    // Supabase sends max-age=3600; this keeps each optimised copy for 31 days.
+    minimumCacheTTL: 2678400,
+    ...(supabaseUrl
       ? {
           remotePatterns: [
             {
-              protocol: "https",
-              hostname: supabaseHost,
+              // https in production, http on the local stack.
+              protocol: supabaseUrl.protocol === "http:" ? "http" : "https",
+              hostname: supabaseUrl.hostname,
               pathname: "/storage/v1/object/public/**",
             },
           ],

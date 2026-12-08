@@ -14,6 +14,7 @@ import {
   setCollectionSortOrder,
 } from "@/lib/supabase/catalog";
 import { deleteImagesByUrl } from "@/lib/supabase/storage";
+import { HOURLY, registerFreshness, type FreshnessSource } from "@/lib/freshness";
 import type { Category, Collection, Product } from "@/types";
 
 type CatalogStatus = "idle" | "loading" | "ready" | "error";
@@ -24,10 +25,12 @@ type CatalogState = {
   products: Product[];
   status: CatalogStatus;
   error: string | null;
+  /** When the catalogue was last read successfully; null until the first read lands. */
+  loadedAt: number | null;
   /** Fetch the catalog once from Supabase. Safe to call from many components. */
   load: () => Promise<void>;
-  /** Force a re-fetch (e.g. after an admin write). */
-  refresh: () => Promise<void>;
+  /** Force a re-fetch (e.g. after an admin write). Resolves true when the read landed. */
+  refresh: () => Promise<boolean>;
   /** Create or update a product in the database, then refresh. */
   saveProduct: (product: Product, isNew: boolean) => Promise<void>;
   /** Toggle a product's active flag in the database, then refresh. */
@@ -66,22 +69,36 @@ export const useCatalogStore = create<CatalogState>()((set, get) => ({
   products: [],
   status: "idle",
   error: null,
+  loadedAt: null,
   load: async () => {
     if (get().status === "loading" || get().status === "ready") return;
     set({ status: "loading", error: null });
     try {
       const { collections, categories, products } = await fetchAll();
-      set({ collections, categories, products, status: "ready" });
+      set({ collections, categories, products, status: "ready", loadedAt: Date.now() });
     } catch (e) {
-      set({ status: "error", error: (e as Error).message });
+      const error = (e as Error).message;
+      set(get().loadedAt === null ? { status: "error", error } : { error });
     }
   },
   refresh: async () => {
     try {
       const { collections, categories, products } = await fetchAll();
-      set({ collections, categories, products, status: "ready", error: null });
+      set({
+        collections,
+        categories,
+        products,
+        status: "ready",
+        error: null,
+        loadedAt: Date.now(),
+      });
+      return true;
     } catch (e) {
-      set({ status: "error", error: (e as Error).message });
+      const error = (e as Error).message;
+      // Data on screen, or a first load still in flight, decides what shows.
+      const { loadedAt, status } = get();
+      set(loadedAt === null && status !== "loading" ? { status: "error", error } : { error });
+      return false;
     }
   },
   saveProduct: async (product, isNew) => {
@@ -145,28 +162,36 @@ export const useCatalogStore = create<CatalogState>()((set, get) => ({
   deleteCollectionCascade: async (id) => {
     const supabase = createClient();
     const removed = get().products.filter((p) => p.collection === id).length;
+    const cover = get().collections.find((c) => c.id === id)?.image;
     // One atomic RPC: either the collection and all its products go, or none do.
     const { data, error } = await supabase.rpc("delete_collection_cascade", {
       p_id: id,
     });
     if (error) throw error;
-    // Sweep the deleted products' images out of the bucket. Best-effort: an
+    // Sweep the cover and product images out of the bucket. Best-effort: an
     // orphaned file is much cheaper than failing a completed delete.
-    const images = (data as string[] | null) ?? [];
+    const images = [
+      ...((data as string[] | null) ?? []),
+      ...(cover ? [cover] : []),
+    ];
     if (images.length) void deleteImagesByUrl(supabase, images).catch(() => {});
     await get().refresh(); // exactly one refetch, not one per product
     return removed;
   },
 }));
 
-// Re-fetch on auth change: RLS returns inactive rows only to admins, so a
-// cached public catalog would stay active-only after an admin signs in.
-// setTimeout(0) defers past the auth lock — calling Supabase here deadlocks.
+export const catalogFreshness: FreshnessSource = {
+  key: "catalog",
+  loadedAt: () => useCatalogStore.getState().loadedAt,
+  failed: () => {
+    const { status, loadedAt } = useCatalogStore.getState();
+    return status === "error" && loadedAt === null;
+  },
+  refresh: () => useCatalogStore.getState().refresh(),
+};
+
+// RLS shows unpublished products to admins only; a change of user reloads the
+// page (userSwitch.ts), so the catalogue is always read for the current user.
 if (typeof window !== "undefined") {
-  const supabase = createClient();
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-      setTimeout(() => void useCatalogStore.getState().refresh(), 0);
-    }
-  });
+  registerFreshness(catalogFreshness, HOURLY);
 }

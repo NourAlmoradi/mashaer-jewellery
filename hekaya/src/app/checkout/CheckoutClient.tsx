@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -19,7 +19,11 @@ import { useOrdersStore } from "@/stores/orders.store";
 import { useAuth } from "@/lib/supabase/useAuth";
 import { useAdminSettings } from "@/stores/adminSettings.store";
 import { formatPrice, cn } from "@/lib/utils";
-import type { OrderItem, ShippingAddress } from "@/types";
+import type { OrderItem, Product, ShippingAddress } from "@/types";
+import { useCatalogStore } from "@/stores/catalog.store";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { toast } from "sonner";
 import {
   PlaceholderJewel,
@@ -33,6 +37,8 @@ import { EMIRATES, emirateKeyFrom, emirateLabel } from "@/lib/emirates";
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // UAE mobile: 05XXXXXXXX or +9715XXXXXXXX (spaces/dashes stripped before test).
 const UAE_PHONE_RE = /^(?:\+9715|05)\d{8}$/;
+// A read this recent counts as checkout's own, so a full page load is not read twice.
+const FRESH_MS = 10_000;
 
 export default function CheckoutClient() {
   const { t, locale, dir } = useT();
@@ -43,10 +49,17 @@ export default function CheckoutClient() {
   const setQrChoice = useCartStore((s) => s.setQrChoice);
   const clear = useCartStore((s) => s.clear);
   const reconcilePrices = useCartStore((s) => s.reconcilePrices);
+  const removeUnavailable = useCartStore((s) => s.removeUnavailable);
   const addOrder = useOrdersStore((s) => s.addOrder);
   const { user } = useAuth();
   const allProducts = useProducts();
+  const catalogLoadedAt = useCatalogStore((s) => s.loadedAt);
+  const refreshCatalog = useCatalogStore((s) => s.refresh);
   const shippingRates = useAdminSettings((s) => s.shipping);
+  const ratesLoaded = useAdminSettings((s) => s.loaded);
+  const ratesFailed = useAdminSettings((s) => s.failed);
+  const refreshRates = useAdminSettings((s) => s.refresh);
+  const [openedAt] = useState(() => Date.now());
 
   // Resolve the admin-configured rate from the canonical emirate key. Handles
   // legacy stored labels too, since emirateKeyFrom normalises label → key.
@@ -99,23 +112,42 @@ export default function CheckoutClient() {
   useEffect(() => {
     setHydrated(true);
     void loadAddresses();
-  }, [loadAddresses]);
+    // Re-read what the order is priced from, unless a read is in flight or just landed.
+    const catalog = useCatalogStore.getState();
+    const catalogRecent = catalog.loadedAt !== null && catalog.loadedAt >= openedAt - FRESH_MS;
+    if (catalog.status !== "loading" && !catalogRecent) void catalog.refresh();
+    // Not loaded and not failed means the store's first read is still in flight.
+    const settings = useAdminSettings.getState();
+    const settingsStale = settings.loaded
+      ? (settings.loadedAt ?? 0) < openedAt - FRESH_MS
+      : settings.failed;
+    if (settingsStale) void settings.refresh();
+  }, [loadAddresses, openedAt]);
 
-  // Reconcile persisted cart prices against the live catalog once it loads. If
-  // the admin changed a price after the item was added, update the line and flag
-  // a notice — this avoids the dead-end where place_order rejects a stale price.
+  // Matches the cart to a catalogue read: unavailable lines go first, then prices
+  // follow the catalogue so place_order accepts them. Safe to run more than once.
+  const reconcile = useCallback(
+    (products: Product[]) => {
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const removed = removeUnavailable((id) => byId.get(id)?.isActive === true);
+      for (const line of removed)
+        toast.warning(t("checkout_item_removed").replace("{name}", line.name[locale]));
+      if (reconcilePrices((id) => byId.get(id)?.price) > 0) setPriceNotice(true);
+    },
+    [removeUnavailable, reconcilePrices, t, locale],
+  );
+
+  // Only a read made during this visit may remove lines; a cached or failed one never does.
+  const catalogFresh = catalogLoadedAt !== null && catalogLoadedAt >= openedAt - FRESH_MS;
   useEffect(() => {
-    if (allProducts.length === 0) return;
-    const changed = reconcilePrices(
-      (id) => allProducts.find((p) => p.id === id)?.price,
-    );
-    if (changed > 0) setPriceNotice(true);
-  }, [allProducts, reconcilePrices]);
+    if (catalogFresh) reconcile(allProducts);
+  }, [catalogFresh, allProducts, reconcile]);
 
   const sub = subtotal;
   // Delivery is charged by emirate (admin-configured). No free-delivery threshold.
-  const ship = rateForEmirate(shipping.emirate);
-  const total = sub + ship;
+  // Until the saved rates are read, the defaults are not the shop's prices.
+  const ship = ratesLoaded ? rateForEmirate(shipping.emirate) : null;
+  const total = sub + (ship ?? 0);
 
   if (!hydrated) {
     return (
@@ -239,18 +271,29 @@ export default function CheckoutClient() {
       if (!minted) throw new Error("not-signed-in");
       id = minted;
     } catch (e) {
-      setPlacing(false);
       const msg = (e as Error)?.message ?? "";
-      // place_order rejects a stale cart price ("Item price does not match the
-      // catalog"). Refresh the line prices, flag the notice, and send the
-      // customer back to review with a specific, actionable message (H6).
+      // place_order rejects a stale price or a product no longer for sale with
+      // "Item price does not match the catalog": re-read, then match the cart.
       if (/price/i.test(msg) && /catalog/i.test(msg)) {
-        reconcilePrices((id) => allProducts.find((p) => p.id === id)?.price);
-        setPriceNotice(true);
+        const before = new Map(items.map((i) => [i.productId, i.price]));
+        const read = await refreshCatalog();
+        setPlacing(false);
+        if (!read) {
+          toast.error(t("checkout_failed"));
+          return;
+        }
+        reconcile(useCatalogStore.getState().products);
+        const after = useCartStore.getState().items;
+        const repriced = after.some((i) => before.get(i.productId) !== i.price);
+        if (after.length === before.size && !repriced) {
+          toast.error(t("checkout_failed"));
+          return;
+        }
         setStep(2);
-        toast.error(t("checkout_price_changed"));
+        if (repriced) toast.error(t("checkout_price_changed"));
         return;
       }
+      setPlacing(false);
       // Every other server-side rejection used to collapse into the generic
       // "Could not place the order" — so a customer hit the same opaque failure
       // on every retry with no idea what to change. Map each to the step that
@@ -503,13 +546,12 @@ export default function CheckoutClient() {
                         className="flex items-center gap-4 py-4"
                       >
                         {/* Thumbnail */}
-                        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea]">
+                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea]">
                           {p?.images?.[0] ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
+                            <ProductPhoto
                               src={p.images[0]}
                               alt={item.name[locale]}
-                              className="h-full w-full object-cover"
+                              sizes="64px"
                             />
                           ) : (
                             <PlaceholderJewel
@@ -659,6 +701,14 @@ export default function CheckoutClient() {
                 </p>
               </div>
             )}
+            {step === 3 && !ratesLoaded &&
+              (ratesFailed ? (
+                <LoadFailed compact onRetry={refreshRates} />
+              ) : (
+                <p role="status" className="text-center text-sm text-[var(--color-ink-muted)]">
+                  {t("checkout_rates_loading")}
+                </p>
+              ))}
 
             {/* Navigation buttons */}
             <div className="grid grid-cols-2 gap-3">
@@ -698,12 +748,14 @@ export default function CheckoutClient() {
               ) : (
                 <button
                   onClick={placeOrder}
-                  disabled={placing}
+                  disabled={placing || !ratesLoaded}
                   className="flex items-center justify-center rounded-xl bg-[#b8955a] py-3.5 text-sm font-semibold text-white transition hover:bg-[#a07840] disabled:opacity-60"
                 >
                   {placing
                     ? t("loading")
-                    : `${t("pay_now")} — ${formatPrice(total, locale)}`}
+                    : ratesLoaded
+                      ? `${t("pay_now")} — ${formatPrice(total, locale)}`
+                      : t("pay_now")}
                 </button>
               )}
             </div>
@@ -743,13 +795,17 @@ export default function CheckoutClient() {
                 </li>
                 <li className="flex justify-between">
                   <span className="text-gray-400">{t("cart_shipping")}</span>
-                  <span className="text-gray-700">
-                    {ship === 0
-                      ? locale === "ar"
-                        ? "مجاني"
-                        : "Free"
-                      : formatPrice(ship, locale)}
-                  </span>
+                  {ship === null ? (
+                    <Skeleton className="h-4 w-14" />
+                  ) : (
+                    <span className="text-gray-700">
+                      {ship === 0
+                        ? locale === "ar"
+                          ? "مجاني"
+                          : "Free"
+                        : formatPrice(ship, locale)}
+                    </span>
+                  )}
                 </li>
               </ul>
               <div className="my-4 h-px bg-gray-100" />
@@ -757,9 +813,13 @@ export default function CheckoutClient() {
                 <span className="text-sm font-bold text-gray-900">
                   {t("cart_total")}
                 </span>
-                <span className="font-display text-xl font-bold text-gray-900">
-                  {formatPrice(total, locale)}
-                </span>
+                {ship === null ? (
+                  <Skeleton className="h-6 w-20" />
+                ) : (
+                  <span className="font-display text-xl font-bold text-gray-900">
+                    {formatPrice(total, locale)}
+                  </span>
+                )}
               </div>
             </div>
           </aside>

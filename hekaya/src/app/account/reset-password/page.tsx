@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { leaveTo } from "@/lib/supabase/userSwitch";
 import { motion } from "framer-motion";
 import { KeyRound } from "lucide-react";
 import { useT } from "@/lib/useT";
@@ -16,7 +16,6 @@ import { toast } from "sonner";
  */
 export default function ResetPasswordPage() {
   const { locale } = useT();
-  const router = useRouter();
   const ar = locale === "ar";
   const [ready, setReady] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -77,7 +76,7 @@ export default function ResetPasswordPage() {
         toast.success(
           ar ? "تم تحديث كلمة المرور بنجاح" : "Password updated successfully",
         );
-        router.replace("/account");
+        leaveTo("/account");
       }
     } finally {
       setBusy(false);

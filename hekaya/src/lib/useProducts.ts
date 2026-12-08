@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useCatalogStore } from "@/stores/catalog.store";
-import type { Product } from "@/types";
+import type { LoadState, Product } from "@/types";
 
 /**
  * Returns the product list fetched from Supabase. Loads the catalog once on
@@ -25,8 +25,10 @@ export function useProductBySlug(slug: string): Product | undefined {
   return useMemo(() => all.find((p) => p.slug === slug), [all, slug]);
 }
 
-/** True while the catalog is still loading from Supabase for the first time. */
-export function useCatalogLoading(): boolean {
+/** The catalogue's first read: still loading, read, or failed with nothing to show. */
+export function useCatalogState(): LoadState {
+  const loadedAt = useCatalogStore((s) => s.loadedAt);
   const status = useCatalogStore((s) => s.status);
-  return status === "idle" || status === "loading";
+  if (loadedAt !== null) return "ready";
+  return status === "error" ? "failed" : "loading";
 }

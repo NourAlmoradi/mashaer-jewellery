@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Mail, Phone, Package } from "lucide-react";
 import { useT } from "@/lib/useT";
-import { useOrders } from "@/lib/useOrders";
+import { useOrders, useOrdersState } from "@/lib/useOrders";
 import { createClient } from "@/lib/supabase/client";
 import { fetchProfiles, type Profile } from "@/lib/supabase/profiles";
 import { formatPrice, formatDate, cn } from "@/lib/utils";
-import { countsTowardRevenue, type Order } from "@/types";
+import { Skeleton, SkeletonGroup, TableSkeletonRows } from "@/components/ui/Skeleton";
+import { OrdersLoadFailed } from "@/components/admin/OrdersLoadFailed";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
+import { ordersFreshness } from "@/stores/orders.store";
+import { countsTowardRevenue, type LoadState, type Order } from "@/types";
 
 type Customer = {
   /** Account id when known; otherwise the lowercased email (legacy rows). */
@@ -104,18 +108,44 @@ function aggregateCustomers(orders: Order[], profiles: Profile[]): Customer[] {
 }
 
 export default function AdminCustomers() {
-  const { locale } = useT();
+  const { t, locale } = useT();
   const orders = useOrders();
+  const ordersState = useOrdersState();
   const [query, setQuery] = useState("");
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profilesState, setProfilesState] = useState<LoadState>("loading");
+  const profilesLoadedAt = useRef<number | null>(null);
 
   // RLS returns every profile to admins. Failure is non-fatal: the screen still
   // renders the order-derived customers, just without registered non-buyers.
-  useEffect(() => {
-    fetchProfiles(createClient())
-      .then(setProfiles)
-      .catch(() => setProfiles([]));
+  const loadProfiles = useCallback(async () => {
+    try {
+      setProfiles(await fetchProfiles(createClient()));
+      profilesLoadedAt.current = Date.now();
+      setProfilesState("ready");
+    } catch {
+      setProfilesState((s) => (s === "ready" ? s : "failed"));
+    }
   }, []);
+
+  useEffect(() => {
+    void loadProfiles();
+  }, [loadProfiles]);
+
+  useFreshness(ordersFreshness, EVERY_RETURN, true);
+  useFreshness(
+    {
+      key: "admin-profiles",
+      loadedAt: () => profilesLoadedAt.current,
+      failed: () => profilesState === "failed",
+      refresh: loadProfiles,
+    },
+    EVERY_RETURN,
+  );
+
+  // Rows join orders with profiles. Without orders, every row would wrongly read "no orders yet".
+  const tableState: LoadState =
+    ordersState !== "ready" ? ordersState : profilesState === "loading" ? "loading" : "ready";
 
   const customers = useMemo(
     () => aggregateCustomers(orders, profiles),
@@ -142,6 +172,7 @@ export default function AdminCustomers() {
 
   return (
     <>
+      <OrdersLoadFailed />
       <div>
         <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
           {locale === "ar" ? "العملاء" : "Customers"}
@@ -158,16 +189,23 @@ export default function AdminCustomers() {
         <Stat
           label={locale === "ar" ? "إجمالي العملاء" : "Total customers"}
           value={String(customers.length)}
+          state={tableState}
         />
         <Stat
           label={locale === "ar" ? "متوسط قيمة الطلب" : "Avg order value"}
           value={formatPrice(avgOrderValue, locale)}
+          state={ordersState}
         />
         <Stat
           label={locale === "ar" ? "إجمالي الإيرادات" : "Total revenue"}
           value={formatPrice(totalRevenue, locale)}
+          state={ordersState}
         />
       </div>
+
+      {profilesState === "failed" && ordersState === "ready" && (
+        <p className="mt-4 text-sm text-amber-300/80">{t("admin_profiles_load_failed")}</p>
+      )}
 
       {/* Search */}
       <div className="mt-6 relative w-full max-w-xs">
@@ -211,7 +249,8 @@ export default function AdminCustomers() {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 && (
+              {tableState === "loading" && <TableSkeletonRows cols={6} />}
+              {tableState === "ready" && filtered.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
@@ -221,7 +260,7 @@ export default function AdminCustomers() {
                   </td>
                 </tr>
               )}
-              {filtered.map((c) => (
+              {tableState === "ready" && filtered.map((c) => (
                 <tr
                   key={c.key}
                   className="border-b border-white/5 last:border-0 hover:bg-white/[0.02]"
@@ -272,13 +311,27 @@ export default function AdminCustomers() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  state,
+}: {
+  label: string;
+  value: string;
+  state: LoadState;
+}) {
   return (
     <div className={cn("rounded-lg border border-white/10 bg-[#141414] p-4")}>
       <p className="text-xs uppercase tracking-wider text-white/40">{label}</p>
-      <p className="mt-2 font-display text-2xl font-semibold text-white">
-        {value}
-      </p>
+      {state === "loading" ? (
+        <SkeletonGroup dark className="mt-2">
+          <Skeleton className="h-8 w-24" />
+        </SkeletonGroup>
+      ) : (
+        <p className="mt-2 font-display text-2xl font-semibold text-white">
+          {state === "failed" ? "—" : value}
+        </p>
+      )}
     </div>
   );
 }

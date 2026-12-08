@@ -13,6 +13,7 @@ import {
 import { useCategory } from "@/lib/useCategories";
 import { useWishlistToggle } from "@/lib/useWishlistToggle";
 import { Reveal } from "@/components/ui/Reveal";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 
 function ProductCardBase({
   product,
@@ -31,15 +32,13 @@ function ProductCardBase({
       className="product-card group relative"
     >
       <Link href={`/product/${product.slug}`} className="block">
-        <div className="product-card-img relative aspect-[4/5] overflow-hidden rounded-xl bg-[var(--color-blush-soft)] ring-1 ring-[var(--color-blush-deep)]/40">
+        <div className="product-card-img relative aspect-square overflow-hidden rounded-xl bg-[var(--color-blush-soft)] ring-1 ring-[var(--color-blush-deep)]/40">
           {product.images?.[0] ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <ProductPhoto
               src={product.images[0]}
               alt={product.name.en || product.name.ar}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+              sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 290px"
+              className="transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
             <PlaceholderJewel

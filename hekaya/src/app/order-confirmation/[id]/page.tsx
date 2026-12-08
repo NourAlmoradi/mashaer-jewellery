@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { CheckCircle2, Copy, Download, QrCode, Package } from "lucide-react";
@@ -15,7 +15,10 @@ import {
   kindFromCategory,
 } from "@/components/ui/PlaceholderJewel";
 import { useProducts } from "@/lib/useProducts";
-import type { Order } from "@/types";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+import type { LoadState, Order } from "@/types";
 
 export default function OrderConfirmation({
   params,
@@ -26,7 +29,9 @@ export default function OrderConfirmation({
   const { t, locale } = useT();
   const allProducts = useProducts();
   const [order, setOrder] = useState<Order | null>(null);
-  const [loadingOrder, setLoadingOrder] = useState(true);
+  const [orderState, setOrderState] = useState<LoadState>("loading");
+  // Only the newest request may write, so a late answer never replaces a newer one.
+  const request = useRef(0);
   const [qrImages, setQrImages] = useState<
     {
       token: string;
@@ -37,22 +42,21 @@ export default function OrderConfirmation({
     }[]
   >([]);
 
-  useEffect(() => {
-    let active = true;
-    fetchOrderById(createClient(), id)
-      .then((o) => {
-        if (active) setOrder(o);
-      })
-      .catch(() => {
-        if (active) setOrder(null);
-      })
-      .finally(() => {
-        if (active) setLoadingOrder(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadOrder = useCallback(async () => {
+    const current = ++request.current;
+    try {
+      const o = await fetchOrderById(createClient(), id);
+      if (current !== request.current) return;
+      setOrder(o);
+      setOrderState("ready");
+    } catch {
+      if (current === request.current) setOrderState("failed");
+    }
   }, [id]);
+
+  useEffect(() => {
+    void loadOrder();
+  }, [loadOrder]);
 
   useEffect(() => {
     if (!order) return;
@@ -67,10 +71,26 @@ export default function OrderConfirmation({
     ).then(setQrImages);
   }, [order]);
 
-  if (loadingOrder) {
+  if (orderState === "loading") {
     return (
-      <div className="container-h flex min-h-[60vh] items-center justify-center py-20">
-        <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--color-primary-dark)] border-t-transparent" />
+      <SkeletonGroup className="container-h flex min-h-[60vh] flex-col items-center py-12 lg:py-20">
+        <Skeleton className="h-24 w-24 rounded-full" />
+        <Skeleton className="mt-6 h-3 w-32" />
+        <Skeleton className="mt-4 h-12 w-64 max-w-full" />
+        <Skeleton className="mt-4 h-4 w-56 max-w-full" />
+        <Skeleton className="mt-6 h-10 w-72 max-w-full rounded-full" />
+      </SkeletonGroup>
+    );
+  }
+
+  if (orderState === "failed") {
+    return (
+      <div className="container-h py-20">
+        <LoadFailed onRetry={loadOrder} body={t("order_load_failed_body")}>
+          <Link href="/account?tab=orders" className="btn btn-outline btn-md mt-3 w-full">
+            {t("my_orders")}
+          </Link>
+        </LoadFailed>
       </div>
     );
   }
@@ -161,13 +181,12 @@ export default function OrderConfirmation({
                 >
                   {/* Item header — product image + name */}
                   <div className="flex items-center gap-4 border-b border-[#e8dcc4] bg-white px-6 py-4">
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea] ring-1 ring-[#e8dcc4]">
+                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea] ring-1 ring-[#e8dcc4]">
                       {product?.images?.[0] ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <ProductPhoto
                           src={product.images[0]}
                           alt={product.name[locale]}
-                          className="h-full w-full object-cover"
+                          sizes="56px"
                         />
                       ) : product ? (
                         <PlaceholderJewel

@@ -6,9 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Diamond, QrCode, LockKeyhole } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { ProductCard } from "@/components/products/ProductCard";
 import { Logo } from "@/components/ui/Logo";
+import { ProductCardSkeleton, Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import necklaces from "../../../public/necklaces.png";
 import bracelets from "../../../public/bracelets.png";
 import earrings from "../../../public/earrings.png";
@@ -245,8 +246,10 @@ export function CollectionShowcase() {
   const { t, tx } = useT();
   const collections = useCollections();
   const products = useProducts();
+  const state = useCatalogState();
 
-  if (!collections.length) return null;
+  // A failed read hides the section, like an empty one.
+  if (state === "failed" || (state === "ready" && !collections.length)) return null;
 
   return (
     <section className={styles.catalogSection} aria-labelledby="home-collections-title">
@@ -259,36 +262,52 @@ export function CollectionShowcase() {
           </div>
           <Link href="/collections" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
         </div>
-        <div className={styles.collections}>
-          {collections.map((collection, i) => {
-            const count = products.filter((product) => product.isActive && product.collection === collection.id).length;
-            return (
-              <Link
-                key={collection.id}
-                href={`/products?collection=${encodeURIComponent(collection.id)}`}
-                className={styles.collection}
-              >
-                <div className={styles.collectionImage}>
-                  <Image
-                    src={collection.image || COLLECTION_IMAGES[i % COLLECTION_IMAGES.length]}
-                    alt={tx(collection.name)}
-                    fill
-                    sizes="(max-width: 639px) 85vw, (max-width: 1023px) 45vw, 400px"
-                    quality={75}
-                  />
-                  <span className={styles.collectionNumber} aria-hidden>{String(i + 1).padStart(2, "0")}</span>
-                </div>
+        {state === "loading" ? (
+          <SkeletonGroup className={styles.collections}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className={styles.collection}>
+                <Skeleton className={`${styles.collectionImage} rounded-none`} />
                 <div className={styles.collectionCaption}>
-                  <div>
-                    <h3>{tx(collection.name)}</h3>
-                    <p>{count} {t("products_count_label")}</p>
+                  <div className="w-full space-y-2.5">
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-3 w-1/4" />
                   </div>
-                  <span className={styles.roundArrow}><DirectionArrow /></span>
                 </div>
-              </Link>
-            );
-          })}
-        </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) : (
+          <div className={styles.collections}>
+            {collections.map((collection, i) => {
+              const count = products.filter((product) => product.isActive && product.collection === collection.id).length;
+              return (
+                <Link
+                  key={collection.id}
+                  href={`/products?collection=${encodeURIComponent(collection.id)}`}
+                  className={styles.collection}
+                >
+                  <div className={styles.collectionImage}>
+                    <Image
+                      src={collection.image || COLLECTION_IMAGES[i % COLLECTION_IMAGES.length]}
+                      alt={tx(collection.name)}
+                      fill
+                      sizes="(max-width: 639px) 85vw, (max-width: 1023px) 45vw, 400px"
+                      quality={90}
+                    />
+                    <span className={styles.collectionNumber} aria-hidden>{String(i + 1).padStart(2, "0")}</span>
+                  </div>
+                  <div className={styles.collectionCaption}>
+                    <div>
+                      <h3>{tx(collection.name)}</h3>
+                      <p>{count} {t("products_count_label")}</p>
+                    </div>
+                    <span className={styles.roundArrow}><DirectionArrow /></span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -297,13 +316,14 @@ export function CollectionShowcase() {
 export function FeaturedProducts() {
   const { t } = useT();
   const all = useProducts();
+  const state = useCatalogState();
   const featured = useMemo(() => {
     const active = all.filter((product) => product.isActive);
     const flagged = active.filter((product) => product.isFeatured);
     return (flagged.length ? flagged : active).slice(0, 8);
   }, [all]);
 
-  if (!featured.length) return null;
+  if (state === "failed" || (state === "ready" && !featured.length)) return null;
 
   return (
     <section className={styles.featuredSection} aria-labelledby="home-featured-title">
@@ -316,9 +336,15 @@ export function FeaturedProducts() {
           </div>
           <Link href="/products" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
         </div>
-        <div className={styles.products}>
-          {featured.map((product, i) => <ProductCard key={product.id} product={product} index={i} />)}
-        </div>
+        {state === "loading" ? (
+          <SkeletonGroup className={styles.products}>
+            {Array.from({ length: 4 }, (_, i) => <ProductCardSkeleton key={i} tileClassName="rounded-none" />)}
+          </SkeletonGroup>
+        ) : (
+          <div className={styles.products}>
+            {featured.map((product, i) => <ProductCard key={product.id} product={product} index={i} />)}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -336,7 +362,7 @@ export function QRBanner() {
     <section className={styles.memory} aria-labelledby="home-memory-title">
       <div className={styles.memoryInner}>
         <div className={styles.memoryVisual}>
-          <Image src={packaging} alt={t("home_qr_image_alt")} fill sizes="(max-width: 767px) 100vw, 50vw" quality={75} />
+          <Image src={packaging} alt={t("home_qr_image_alt")} fill sizes="(max-width: 767px) 100vw, 50vw" quality={90} />
           <div className={styles.memoryCard}>
             <Logo color="dark" />
             <span className={styles.cardRule} aria-hidden />
@@ -395,7 +421,7 @@ export function HomeFinalCta() {
   const { t } = useT();
   return (
     <section className={styles.finalCta} aria-labelledby="home-cta-title">
-      <Image src={earrings} alt="" fill sizes="100vw" quality={70} className={styles.ctaImage} />
+      <Image src={earrings} alt="" fill sizes="100vw" quality={90} className={styles.ctaImage} />
       <div className={styles.ctaShade} aria-hidden />
       <div className={styles.ctaContent}>
         <p className={styles.eyebrow}>{t("home_cta_eyebrow")}</p>

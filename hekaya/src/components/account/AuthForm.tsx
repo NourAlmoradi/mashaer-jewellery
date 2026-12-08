@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { User } from "lucide-react";
 import { useT } from "@/lib/useT";
@@ -13,6 +13,7 @@ import {
 import { useAuth } from "@/lib/supabase/useAuth";
 import { GoogleSignInButton } from "@/components/account/GoogleSignInButton";
 import { toast } from "sonner";
+import { expectToLeave, leaveTo, stayOnPage } from "@/lib/supabase/userSwitch";
 
 /**
  * Real email/password auth form (sign in + sign up) backed by Supabase.
@@ -26,7 +27,6 @@ import { toast } from "sonner";
 export function AuthForm({ onAuthenticated }: { onAuthenticated?: () => void }) {
   const { t, locale } = useT();
   const { signIn, signUp } = useAuth();
-  const router = useRouter();
   const searchParams = useSearchParams();
   // Where to land after auth — e.g. /account?redirect=/checkout sends the user
   // straight back to checkout. Only allow internal paths.
@@ -45,10 +45,11 @@ export function AuthForm({ onAuthenticated }: { onAuthenticated?: () => void }) 
     setBusy(true);
     // Set once a redirect is under way, so the `finally` below leaves the
     // submit button disabled instead of briefly re-enabling it while
-    // router.replace is still fetching `dest`.
+    // the full-page load of `dest` is starting.
     let leaving = false;
     try {
       if (mode === "signin") {
+        expectToLeave();
         const err = await signIn(email, password);
         if (err) {
           toast.error(err);
@@ -56,7 +57,7 @@ export function AuthForm({ onAuthenticated }: { onAuthenticated?: () => void }) 
           toast.success(ar ? "تم تسجيل الدخول" : "Signed in");
           leaving = true;
           onAuthenticated?.();
-          router.replace(dest);
+          leaveTo(dest);
         }
       } else if (mode === "forgot") {
         const { createClient } = await import("@/lib/supabase/client");
@@ -75,6 +76,7 @@ export function AuthForm({ onAuthenticated }: { onAuthenticated?: () => void }) 
           setMode("signin");
         }
       } else {
+        expectToLeave();
         const err = await signUp(email, password, fullName);
         if (err) {
           toast.error(err);
@@ -84,11 +86,15 @@ export function AuthForm({ onAuthenticated }: { onAuthenticated?: () => void }) 
           toast.success(ar ? "تم إنشاء حسابك بنجاح" : "Account created");
           leaving = true;
           onAuthenticated?.();
-          router.replace(dest);
+          leaveTo(dest);
         }
       }
     } finally {
-      if (!leaving) setBusy(false);
+      // Any failure, thrown or returned, keeps the page: user changes reload it again.
+      if (!leaving) {
+        stayOnPage();
+        setBusy(false);
+      }
     }
   };
 

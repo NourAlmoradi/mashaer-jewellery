@@ -1,21 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Globe, Store } from "lucide-react";
 import { useT } from "@/lib/useT";
 import {
+  settingsFreshness,
   useAdminSettings,
   type AdminStoreInfo,
   type AdminShipping,
 } from "@/stores/adminSettings.store";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 import { cn } from "@/lib/utils";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 
 type TabId = "store" | "shipping";
 
 export default function AdminSettingsPage() {
   const { t } = useT();
   const [tab, setTab] = useState<TabId>("store");
+  const loaded = useAdminSettings((s) => s.loaded);
+  const failed = useAdminSettings((s) => s.failed);
+  const refresh = useAdminSettings((s) => s.refresh);
+  useFreshness(settingsFreshness, EVERY_RETURN, true);
 
   const tabs: {
     id: TabId;
@@ -58,8 +66,28 @@ export default function AdminSettingsPage() {
       </div>
 
       <div className="mt-6">
-        {tab === "store" && <StoreTab />}
-        {tab === "shipping" && <ShippingTab />}
+        {/* No form until the saved row is read: a form on the defaults would save them. */}
+        {failed ? (
+          <LoadFailed dark onRetry={refresh} body={t("settings_load_failed")} />
+        ) : !loaded ? (
+          <SkeletonGroup dark className="rounded-xl border border-white/5 bg-[#141414] p-6">
+            <Skeleton className="h-5 w-40" />
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-11 w-full rounded-md" />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="mt-6 h-10 w-36 rounded-md" />
+          </SkeletonGroup>
+        ) : (
+          <>
+            {tab === "store" && <StoreTab />}
+            {tab === "shipping" && <ShippingTab />}
+          </>
+        )}
       </div>
     </>
   );
@@ -70,14 +98,8 @@ function StoreTab() {
   const { t, locale } = useT();
   const store = useAdminSettings((s) => s.store);
   const setStore = useAdminSettings((s) => s.setStore);
-  const [form, setForm] = useState<AdminStoreInfo>(store);
+  const [form, setForm] = useDraft<AdminStoreInfo>(store);
   const [saving, setSaving] = useState(false);
-
-  // The settings row loads asynchronously; sync the draft when it arrives so
-  // saving can never overwrite the DB with the stale built-in defaults.
-  useEffect(() => {
-    setForm(store);
-  }, [store]);
 
   const update = <K extends keyof AdminStoreInfo>(k: K, v: AdminStoreInfo[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -145,13 +167,8 @@ function ShippingTab() {
   const { t, locale } = useT();
   const shipping = useAdminSettings((s) => s.shipping);
   const setShipping = useAdminSettings((s) => s.setShipping);
-  const [form, setForm] = useState<AdminShipping>(shipping);
+  const [form, setForm] = useDraft<AdminShipping>(shipping);
   const [saving, setSaving] = useState(false);
-
-  // Same stale-draft guard as StoreTab.
-  useEffect(() => {
-    setForm(shipping);
-  }, [shipping]);
 
   const update = <K extends keyof AdminShipping>(k: K, v: AdminShipping[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -198,6 +215,25 @@ function ShippingTab() {
       <SaveButton onClick={save} label={t("admin_save_shipping")} busy={saving} />
     </SettingsCard>
   );
+}
+
+/**
+ * A form draft of the saved values. Newly read values replace it only while it
+ * is unedited, so a refresh never wipes what the admin is typing.
+ */
+function useDraft<T extends Record<string, string | number>>(saved: T) {
+  const [form, setForm] = useState<T>(saved);
+  const base = useRef(saved);
+  useEffect(() => {
+    const previous = base.current;
+    base.current = saved;
+    setForm((current) => (sameValues(current, previous) ? saved : current));
+  }, [saved]);
+  return [form, setForm] as const;
+}
+
+function sameValues<T extends Record<string, string | number>>(a: T, b: T): boolean {
+  return Object.keys(a).every((k) => a[k] === b[k]);
 }
 
 /* ============== UI HELPERS ============== */

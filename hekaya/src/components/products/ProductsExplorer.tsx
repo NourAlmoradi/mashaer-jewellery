@@ -6,15 +6,23 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCategories } from "@/lib/useCategories";
 import { useCollections } from "@/lib/useCollections";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
+import { useCatalogStore } from "@/stores/catalog.store";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { ProductCardSkeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { ProductCard } from "./ProductCard";
 import { cn } from "@/lib/utils";
+
+const GRID =
+  "grid grid-cols-2 gap-5 sm:gap-6 md:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] lg:gap-7";
 
 export function ProductsExplorer() {
   const { t, tx } = useT();
   const categories = useCategories();
   const collections = useCollections();
   const products = useProducts();
+  const state = useCatalogState();
+  const refresh = useCatalogStore((s) => s.refresh);
   const params = useSearchParams();
   const router = useRouter();
   const initialCollection = params.get("collection") || "";
@@ -73,8 +81,8 @@ export function ProductsExplorer() {
         <h1 className="mt-2 font-display text-4xl font-semibold sm:text-5xl">
           {t("nav_shop")}
         </h1>
-        <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
-          {filtered.length} {t("results")}
+        <p className="mt-2 min-h-5 text-sm text-[var(--color-ink-muted)]">
+          {state === "ready" && `${filtered.length} ${t("results")}`}
         </p>
       </div>
 
@@ -158,7 +166,15 @@ export function ProductsExplorer() {
             </select>
           </div>
 
-          {filtered.length === 0 ? (
+          {state === "loading" ? (
+            <SkeletonGroup className={GRID}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
+            </SkeletonGroup>
+          ) : state === "failed" ? (
+            <LoadFailed onRetry={refresh} className="mt-6" />
+          ) : filtered.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-white px-6 py-16 text-center">
               <p className="font-display text-xl font-semibold">
                 {t("no_results")}
@@ -168,7 +184,7 @@ export function ProductsExplorer() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-5 sm:gap-6 md:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] lg:gap-7">
+            <div className={GRID}>
               {filtered.map((p, i) => (
                 <ProductCard key={p.id} product={p} index={i} />
               ))}

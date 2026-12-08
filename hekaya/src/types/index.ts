@@ -2,6 +2,9 @@ export type Locale = "ar" | "en";
 
 export type Bilingual = { ar: string; en: string };
 
+/** Where a screen's data stands: still on its first read, read, or that first read failed. */
+export type LoadState = "loading" | "ready" | "failed";
+
 export type Category = {
   id: string;
   slug: string;

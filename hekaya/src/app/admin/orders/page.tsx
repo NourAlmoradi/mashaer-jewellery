@@ -7,9 +7,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronRight, Search, X, Check } from "lucide-react";
 import { useT } from "@/lib/useT";
 import type { TKey } from "@/lib/i18n";
-import { useOrders } from "@/lib/useOrders";
-import { useOrdersStore } from "@/stores/orders.store";
+import { useOrders, useOrdersState } from "@/lib/useOrders";
+import { ordersFreshness, useOrdersStore } from "@/stores/orders.store";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 import { formatDate, formatPrice, cn } from "@/lib/utils";
+import { ListSkeletonItems, TableSkeletonRows } from "@/components/ui/Skeleton";
+import { OrdersLoadFailed } from "@/components/admin/OrdersLoadFailed";
 import { toast } from "sonner";
 import {
   ORDER_STATUSES,
@@ -28,7 +31,9 @@ type Filter = "all" | OrderStatus;
 export default function AdminOrders() {
   const { t, locale } = useT();
   const all = useOrders();
+  const state = useOrdersState();
   const setStatus = useOrdersStore((s) => s.setStatus);
+  useFreshness(ordersFreshness, EVERY_RETURN, true);
 
   // Awaited, with a toast on failure. This was fire-and-forget: a rejected
   // write (bad transition, lost permissions, network) produced an unhandled
@@ -73,12 +78,13 @@ export default function AdminOrders() {
 
   return (
     <>
+      <OrdersLoadFailed />
       <div>
         <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
           {locale === "ar" ? "الطلبات" : "Orders"}
         </h1>
-        <p className="mt-1 text-sm text-white/50">
-          {all.length} {t("admin_total_orders_count")}
+        <p className="mt-1 min-h-5 text-sm text-white/50">
+          {state === "ready" && `${all.length} ${t("admin_total_orders_count")}`}
         </p>
       </div>
 
@@ -138,6 +144,7 @@ export default function AdminOrders() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
+              {state === "loading" && <TableSkeletonRows cols={6} />}
               {filtered.map((o) => {
                 const itemsCount = o.items.reduce((s, i) => s + i.qty, 0);
                 return (
@@ -184,7 +191,7 @@ export default function AdminOrders() {
                   </tr>
                 );
               })}
-              {filtered.length === 0 && (
+              {state === "ready" && filtered.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
@@ -252,7 +259,8 @@ export default function AdminOrders() {
               </li>
             );
           })}
-          {filtered.length === 0 && (
+          {state === "loading" && <ListSkeletonItems />}
+          {state === "ready" && filtered.length === 0 && (
             <li className="p-8 text-center text-sm text-white/40">
               {locale === "ar"
                 ? "لا توجد طلبات."

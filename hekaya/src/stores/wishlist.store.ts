@@ -2,12 +2,17 @@
 
 import { create } from "zustand";
 import { createClient } from "@/lib/supabase/client";
+import { HOURLY, registerFreshness } from "@/lib/freshness";
 
 type WishlistState = {
   ids: string[];
   loaded: boolean;
   /** Guards against overlapping loads (e.g. page effect + auth listener). */
   loading: boolean;
+  /** The first read failed, so `ids` is unknown rather than empty. */
+  failed: boolean;
+  /** When the wishlist was last read successfully. */
+  loadedAt: number | null;
   /** Pull the signed-in user's wishlist from Supabase. */
   load: () => Promise<void>;
   /** Add/remove a product (optimistic local update + DB write). */
@@ -20,6 +25,8 @@ export const useWishlistStore = create<WishlistState>()((set, get) => ({
   ids: [],
   loaded: false,
   loading: false,
+  failed: false,
+  loadedAt: null,
   load: async () => {
     // Skip if a load is already in flight so two callers don't both fetch.
     if (get().loading) return;
@@ -32,7 +39,7 @@ export const useWishlistStore = create<WishlistState>()((set, get) => ({
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.user) {
-        set({ ids: [], loaded: true });
+        set({ ids: [], loaded: true, failed: false, loadedAt: Date.now() });
         return;
       }
       const { data, error } = await supabase
@@ -43,12 +50,14 @@ export const useWishlistStore = create<WishlistState>()((set, get) => ({
       set({
         ids: (data ?? []).map((r) => r.product_id as string),
         loaded: true,
+        failed: false,
+        loadedAt: Date.now(),
       });
     } catch {
-      // Never reject into the `void load()` call sites, and never leave
-      // `loaded` false. Keep the previous ids: a failed read isn't an empty
-      // wishlist. Same shape as addresses.store.load.
-      set({ loaded: true });
+      // Never reject into the `void load()` call sites. Keep the previous ids:
+      // a failed read isn't an empty wishlist. `loaded` stays as it was, so the
+      // mount effects do not loop. Same shape as addresses.store.load.
+      set({ failed: !get().loaded });
     } finally {
       set({ loading: false });
     }
@@ -91,18 +100,19 @@ export const useWishlistStore = create<WishlistState>()((set, get) => ({
     throw error;
   },
   has: (id) => get().ids.includes(id),
-  clear: () => set({ ids: [], loaded: false }),
+  clear: () => set({ ids: [], loaded: false, failed: false, loadedAt: null }),
 }));
 
-// Reload on sign-in, clear on sign-out. setTimeout(0) defers past the auth
-// lock Supabase holds here — calling into Supabase inside it deadlocks.
+// A change of user reloads the page (userSwitch.ts), so the store never outlives its user.
 if (typeof window !== "undefined") {
-  const supabase = createClient();
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT") {
-      useWishlistStore.setState({ ids: [], loaded: true });
-    } else {
-      setTimeout(() => void useWishlistStore.getState().load(), 0);
-    }
-  });
+  // `load` skips the network for a visitor.
+  registerFreshness(
+    {
+      key: "wishlist",
+      loadedAt: () => useWishlistStore.getState().loadedAt,
+      failed: () => useWishlistStore.getState().failed,
+      refresh: () => useWishlistStore.getState().load(),
+    },
+    HOURLY,
+  );
 }

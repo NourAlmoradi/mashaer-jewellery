@@ -6,10 +6,12 @@ import { Plus, X, Pencil, Trash2, Search, QrCode } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
 import { useCategories } from "@/lib/useCategories";
-import { useCatalogStore } from "@/stores/catalog.store";
-import { useProducts } from "@/lib/useProducts";
+import { catalogFreshness, useCatalogStore } from "@/stores/catalog.store";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { createClient } from "@/lib/supabase/client";
 import { uploadProductImage, deleteImagesByUrl } from "@/lib/supabase/storage";
+import { ListSkeletonItems, TableSkeletonRows } from "@/components/ui/Skeleton";
 import { prepareImage, ImageError } from "@/lib/image";
 import {
   PlaceholderJewel,
@@ -25,6 +27,8 @@ export default function AdminProducts() {
   const allCollections = useCollections({ includeInactive: true });
   const categories = useCategories();
   const merged = useProducts();
+  const state = useCatalogState();
+  useFreshness(catalogFreshness, EVERY_RETURN, true);
   const saveProduct = useCatalogStore((s) => s.saveProduct);
   const deleteCatalogProduct = useCatalogStore((s) => s.deleteProduct);
   const setCatalogProductActive = useCatalogStore((s) => s.setProductActive);
@@ -209,8 +213,8 @@ export default function AdminProducts() {
           <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
             {locale === "ar" ? "المنتجات" : "Products"}
           </h1>
-          <p className="mt-1 text-sm text-white/50">
-            {visible.length} {t("admin_products_count")}
+          <p className="mt-1 min-h-5 text-sm text-white/50">
+            {state === "ready" && `${visible.length} ${t("admin_products_count")}`}
           </p>
         </div>
         <button
@@ -260,6 +264,7 @@ export default function AdminProducts() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
+              {state === "loading" && <TableSkeletonRows cols={6} />}
               {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-white/[0.02]">
                   <td className="px-4 py-4">
@@ -349,7 +354,7 @@ export default function AdminProducts() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {state === "ready" && filtered.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
@@ -444,7 +449,8 @@ export default function AdminProducts() {
               </div>
             </li>
           ))}
-          {filtered.length === 0 && (
+          {state === "loading" && <ListSkeletonItems />}
+          {state === "ready" && filtered.length === 0 && (
             <li className="p-8 text-center text-sm text-white/40">
               {locale === "ar"
                 ? "لا توجد نتائج."

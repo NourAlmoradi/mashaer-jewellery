@@ -2,13 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Inbox, LockKeyhole, Mail, MessageCircle, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/useT";
 import { BESPOKE_STATUSES, BUDGETS, PIECES, optionLabel, type StoredBespokeBrief, type BespokeStatus } from "@/lib/bespoke";
 import { formatDate, whatsappUrl } from "@/lib/utils";
 import { emirateLabel } from "@/lib/emirates";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 
 type CustomRequest = StoredBespokeBrief & { id: string; reference: string; createdAt: string };
 export default function CustomRequests() {
@@ -23,6 +24,7 @@ export default function CustomRequests() {
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const loadedAt = useRef<number | null>(null);
   const load = useCallback(async (nextPage = 0) => {
     setLoading(true); setFailed(false);
     try {
@@ -38,11 +40,24 @@ export default function CustomRequests() {
         }
       }
       setRequests((current) => nextPage ? [...current, ...data.requests.filter((request: CustomRequest) => !current.some((item) => item.id === request.id))] : data.requests);
-      setHasMore(data.hasMore); setPage(nextPage);
+      setHasMore(data.hasMore); setPage(nextPage); loadedAt.current = Date.now();
       if (!nextPage) setSelected((current) => current || new URLSearchParams(window.location.search).get("request") || data.requests[0]?.id || "");
     } catch { setFailed(true); } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // A return to the tab merges the first page into the list, so pages added by "Load more" stay, and a failure keeps the list with no alert.
+  const refreshOnReturn = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/custom-requests?page=0", { cache: "no-store" });
+      if (!response.ok) throw new Error("load");
+      const data: { requests: CustomRequest[] } = await response.json();
+      const fresh = new Map(data.requests.map((request) => [request.id, request]));
+      setRequests((current) => [...data.requests.filter((request) => !current.some((item) => item.id === request.id)), ...current.map((item) => fresh.get(item.id) ?? item)]);
+      setFailed(false); loadedAt.current = Date.now();
+    } catch { /* the list on screen stays */ }
+  }, []);
+  // Until a first load succeeds there is no list, so a return retries the normal load and its alert.
+  useFreshness({ key: "admin-custom-requests", loadedAt: () => loadedAt.current, failed: () => failed, refresh: () => (loadedAt.current === null ? load() : refreshOnReturn()) }, EVERY_RETURN);
   const visible = requests.filter((request) => (!filter || request.status === filter) && `${request.name} ${request.phone} ${request.email} ${request.reference}`.toLowerCase().includes(query.toLowerCase()));
   const active = visible.find((request) => request.id === selected) ?? visible[0];
   async function update(status: BespokeStatus) {

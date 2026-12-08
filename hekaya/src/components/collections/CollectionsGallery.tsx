@@ -1,19 +1,27 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
+import { useCatalogStore } from "@/stores/catalog.store";
 import { PlaceholderJewel } from "@/components/ui/PlaceholderJewel";
 import { FloralPattern } from "@/components/ui/FloralPattern";
 import { Reveal } from "@/components/ui/Reveal";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+
+const GRID = "mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3";
 
 export function CollectionsGallery() {
   const { t, tx, dir } = useT();
   const collections = useCollections();
   const products = useProducts();
+  const state = useCatalogState();
+  const refresh = useCatalogStore((s) => s.refresh);
 
   return (
     <div className="relative overflow-hidden bg-gradient-to-b from-[var(--color-cream)] via-white to-[var(--color-cream)]">
@@ -40,14 +48,22 @@ export function CollectionsGallery() {
           </p>
         </Reveal>
 
-        {collections.length === 0 ? (
+        {state === "loading" ? (
+          <SkeletonGroup className={GRID}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-[420px] rounded-3xl" />
+            ))}
+          </SkeletonGroup>
+        ) : state === "failed" ? (
+          <LoadFailed onRetry={refresh} />
+        ) : collections.length === 0 ? (
           <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-[var(--color-border)] bg-white px-6 py-16 text-center">
             <p className="font-display text-xl font-semibold">
               {t("no_collections")}
             </p>
           </div>
         ) : (
-          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={GRID}>
             {collections.map((c, i) => {
               const count = products.filter(
                 (p) => p.collection === c.id && p.isActive,
@@ -67,11 +83,13 @@ export function CollectionsGallery() {
                       }
                     >
                       {c.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <Image
                           src={c.image}
                           alt={tx(c.name)}
-                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                          fill
+                          sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                          quality={90}
+                          className="object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                       ) : (
                         <PlaceholderJewel kind="gem" tone={c.tone} />

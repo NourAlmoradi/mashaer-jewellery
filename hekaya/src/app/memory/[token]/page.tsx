@@ -26,7 +26,9 @@ import {
   type PublicMemory,
   type MemoryMeta,
 } from "@/lib/supabase/memories";
-import { useProducts } from "@/lib/useProducts";
+import { fetchProductName } from "@/lib/supabase/catalog";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { Bilingual } from "@/types";
 import { Logo } from "@/components/ui/Logo";
 import { toast } from "sonner";
 import { cn, formatDate } from "@/lib/utils";
@@ -40,7 +42,8 @@ export default function MemoryPage({
   const { token } = use(params);
   const { t, tx, locale } = useT();
   const searchParams = useSearchParams();
-  const allProducts = useProducts();
+  // The linked piece's name, keyed by product id; `name` is null when it can't be read.
+  const [piece, setPiece] = useState<{ id: string; name: Bilingual | null } | null>(null);
   // `meta` = "a memory exists" (public, no content). `memory` = the unlocked
   // private content, available only after the PIN (or to the owner/admin).
   const [meta, setMeta] = useState<MemoryMeta | null>(null);
@@ -147,6 +150,18 @@ export default function MemoryPage({
       clearTimeout(watchdog);
     };
   }, [token]);
+
+  const pieceId = unlocked ? memory?.productId : undefined;
+  useEffect(() => {
+    if (!pieceId) return;
+    let active = true;
+    fetchProductName(createClient(), pieceId)
+      .then((name) => active && setPiece({ id: pieceId, name }))
+      .catch(() => active && setPiece({ id: pieceId, name: null }));
+    return () => {
+      active = false;
+    };
+  }, [pieceId]);
 
   // Deep link from "My Memories" → /memory/[token]?edit=1 opens the editor
   // straight away, but only once the content is actually unlocked.
@@ -573,9 +588,9 @@ export default function MemoryPage({
 
   // ── 4. Unlocked view
   if (!memory) return null;
-  const linkedProduct = memory.productId
-    ? allProducts.find((p) => p.id === memory.productId)
-    : undefined;
+  const pieceLoading = !!memory.productId && piece?.id !== memory.productId;
+  const pieceName =
+    piece && piece.id === memory.productId && piece.name ? tx(piece.name) : undefined;
   const createdDate = memory.createdAt
     ? formatDate(memory.createdAt, locale)
     : "";
@@ -602,7 +617,8 @@ export default function MemoryPage({
         <MessageCard
           message={memory.message}
           createdDate={createdDate}
-          productName={linkedProduct ? tx(linkedProduct.name) : undefined}
+          productName={pieceName}
+          productLoading={pieceLoading}
         />
 
         {/* Read-only for a PIN holder — the memory belongs to the buyer. */}
@@ -967,10 +983,12 @@ function MessageCard({
   message,
   createdDate,
   productName,
+  productLoading,
 }: {
   message: string;
   createdDate: string;
   productName?: string;
+  productLoading?: boolean;
 }) {
   const { t } = useT();
   return (
@@ -993,17 +1011,19 @@ function MessageCard({
         </p>
       </motion.div>
 
-      {(createdDate || productName) && (
+      {(createdDate || productName || productLoading) && (
         <div className="mt-5 text-center text-sm text-[var(--color-ink-faint)]">
           {createdDate && (
             <p>
               {t("memory_created_on")} · {createdDate}
             </p>
           )}
-          {productName && (
+          {productName ? (
             <p className="mt-1">
               {t("memory_jewellery_piece")}: {productName}
             </p>
+          ) : (
+            productLoading && <Skeleton className="mx-auto mt-1 h-4 w-40" />
           )}
         </div>
       )}

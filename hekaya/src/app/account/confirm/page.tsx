@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { leaveTo } from "@/lib/supabase/userSwitch";
 import { motion } from "framer-motion";
 import { MailCheck, MailWarning } from "lucide-react";
 import { useT } from "@/lib/useT";
@@ -15,7 +15,6 @@ import { toast } from "sonner";
  */
 export default function ConfirmEmailPage() {
   const { locale } = useT();
-  const router = useRouter();
   const ar = locale === "ar";
   const [status, setStatus] = useState<"verifying" | "error">("verifying");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -46,7 +45,7 @@ export default function ConfirmEmailPage() {
               ? "تم تأكيد بريدك الإلكتروني بنجاح"
               : "Email confirmed successfully",
           );
-          router.replace("/");
+          leaveTo("/");
         }
       })
       .catch((err: Error) => {

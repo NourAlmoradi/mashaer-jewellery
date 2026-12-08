@@ -10,12 +10,17 @@ import {
   type Address,
   type AddressInput,
 } from "@/lib/supabase/addresses";
+import { HOURLY, registerFreshness } from "@/lib/freshness";
 
 type AddressesState = {
   addresses: Address[];
   loaded: boolean;
   /** Guards against overlapping loads (e.g. page effect + auth listener). */
   loading: boolean;
+  /** The first read failed, so `addresses` is unknown rather than empty. */
+  failed: boolean;
+  /** When the address book was last read successfully. */
+  loadedAt: number | null;
   /** Pull the signed-in user's address book from Supabase. */
   load: () => Promise<void>;
   /** Add a new address (requires sign-in). */
@@ -31,6 +36,8 @@ export const useAddressesStore = create<AddressesState>()((set, get) => ({
   addresses: [],
   loaded: false,
   loading: false,
+  failed: false,
+  loadedAt: null,
   load: async () => {
     // Skip if a load is already in flight so two callers don't both fetch.
     if (get().loading) return;
@@ -43,13 +50,15 @@ export const useAddressesStore = create<AddressesState>()((set, get) => ({
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.user) {
-        set({ addresses: [], loaded: true });
+        set({ addresses: [], loaded: true, failed: false, loadedAt: Date.now() });
         return;
       }
       const addresses = await fetchAddresses(supabase);
-      set({ addresses, loaded: true });
+      set({ addresses, loaded: true, failed: false, loadedAt: Date.now() });
     } catch {
-      set({ loaded: true });
+      // Addresses already on screen stay; `loaded` stays as it was, so the
+      // mount effect does not loop.
+      set({ failed: !get().loaded });
     } finally {
       set({ loading: false });
     }
@@ -72,20 +81,19 @@ export const useAddressesStore = create<AddressesState>()((set, get) => ({
     await deleteAddress(createClient(), id);
     set((s) => ({ addresses: s.addresses.filter((a) => a.id !== id) }));
   },
-  clear: () => set({ addresses: [], loaded: false }),
+  clear: () => set({ addresses: [], loaded: false, failed: false, loadedAt: null }),
 }));
 
-// Keep the address book in sync with auth: reload on sign-in, clear on sign-out.
-// The callback runs while Supabase holds its auth lock, so any Supabase call
-// made directly here would deadlock until the lock times out. Defer with
-// setTimeout(0) so the work runs after the lock is released.
+// A change of user reloads the page (userSwitch.ts), so the store never outlives its user.
 if (typeof window !== "undefined") {
-  const supabase = createClient();
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT") {
-      useAddressesStore.setState({ addresses: [], loaded: true });
-    } else if (event === "SIGNED_IN") {
-      setTimeout(() => void useAddressesStore.getState().load(), 0);
-    }
-  });
+  // `load` skips the network for a visitor.
+  registerFreshness(
+    {
+      key: "addresses",
+      loadedAt: () => useAddressesStore.getState().loadedAt,
+      failed: () => useAddressesStore.getState().failed,
+      refresh: () => useAddressesStore.getState().load(),
+    },
+    HOURLY,
+  );
 }

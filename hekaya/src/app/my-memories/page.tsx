@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
@@ -14,6 +14,10 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { AuthForm } from "@/components/account/AuthForm";
 import { useAuth } from "@/lib/supabase/useAuth";
 import { formatDate } from "@/lib/utils";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { HOURLY, useFreshness } from "@/lib/freshness";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+import type { LoadState } from "@/types";
 
 // Brand gold — matches --color-primary in globals.css
 const QR_COLOR = "#C9A96E";
@@ -24,37 +28,48 @@ export default function MyMemoriesPage() {
   const { user, loading: authLoading } = useAuth();
   const qrColor = QR_COLOR;
   const [memories, setMemories] = useState<PublicMemory[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<LoadState>("loading");
   // See account/page.tsx — holds the spinner from the moment a session exists
   // until the post-login navigation lands, so this page doesn't flash behind
   // the redirect.
   const [redirecting, setRedirecting] = useState(false);
+  // Only the newest request may write, so a late answer never replaces a newer one.
+  const request = useRef(0);
+  const loadedAt = useRef<number | null>(null);
+
+  // Explicitly user-scoped: RLS alone would hand an admin every memory.
+  const loadMemories = useCallback(async () => {
+    if (!user) return;
+    const id = ++request.current;
+    try {
+      const m = await fetchMyMemories(createClient(), user.id);
+      if (id !== request.current) return;
+      setMemories(m);
+      loadedAt.current = Date.now();
+      setState("ready");
+    } catch {
+      if (id === request.current) setState((s) => (s === "ready" ? s : "failed"));
+    }
+  }, [user]);
 
   useEffect(() => {
     // Signed out, RLS returns [] — don't bother asking, and don't let the
     // result be mistaken for "you have no memories" (M18).
     if (authLoading) return;
     if (!user) {
+      request.current++;
+      loadedAt.current = null;
       setMemories([]);
-      setLoading(false);
+      setState("loading");
       return;
     }
-    let active = true;
-    // Explicitly user-scoped: RLS alone would hand an admin every memory.
-    fetchMyMemories(createClient(), user.id)
-      .then((m) => {
-        if (active) setMemories(m);
-      })
-      .catch(() => {
-        if (active) setMemories([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user, authLoading]);
+    void loadMemories();
+  }, [user, authLoading, loadMemories]);
+
+  useFreshness(
+    { key: "my-memories", loadedAt: () => loadedAt.current, refresh: loadMemories },
+    HOURLY,
+  );
 
   const entries = useMemo(
     () =>
@@ -87,8 +102,9 @@ export default function MyMemoriesPage() {
           <h1 className="mt-3 font-display text-4xl font-semibold sm:text-5xl">
             {t("my_memories_title")}
           </h1>
-          <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
-            {entries.length} {locale === "ar" ? "ذكرى نشطة" : "active memories"}
+          <p className="mt-2 min-h-5 text-sm text-[var(--color-ink-muted)]">
+            {state === "ready" &&
+              `${entries.length} ${locale === "ar" ? "ذكرى نشطة" : "active memories"}`}
           </p>
         </div>
         <Link href="/products" className="btn btn-gold">
@@ -97,10 +113,30 @@ export default function MyMemoriesPage() {
         </Link>
       </div>
 
-      {loading ? (
-        <div className="mt-16 flex justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--color-primary-dark)] border-t-transparent" />
-        </div>
+      {state === "loading" ? (
+        <SkeletonGroup className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div
+              key={i}
+              className="overflow-hidden rounded-xl bg-white ring-1 ring-[var(--color-border)]"
+            >
+              <div className="flex items-start justify-between gap-3 p-5">
+                <div className="w-full space-y-2.5">
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-5 w-3/5" />
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+                <Skeleton className="h-20 w-20 shrink-0 rounded-md" />
+              </div>
+              <div className="grid grid-cols-2 gap-2 p-4 pt-2">
+                <Skeleton className="h-8 rounded-md" />
+                <Skeleton className="h-8 rounded-md" />
+              </div>
+            </div>
+          ))}
+        </SkeletonGroup>
+      ) : state === "failed" ? (
+        <LoadFailed onRetry={loadMemories} className="mt-12" />
       ) : entries.length === 0 ? (
         <div className="mt-12 rounded-xl bg-white p-12 text-center ring-1 ring-[var(--color-border)]">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">

@@ -139,6 +139,20 @@ export async function fetchProducts(
   return (data as unknown as ProductRow[]).map(mapProduct);
 }
 
+/** One product's name; null when the reader cannot see it (missing, or unpublished for a visitor). */
+export async function fetchProductName(
+  supabase: Db,
+  id: string,
+): Promise<Bilingual | null> {
+  const { data, error } = await supabase
+    .from("products")
+    .select("name")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.name as unknown as Bilingual | undefined) ?? null;
+}
+
 /** Fetch a single product by slug (used by server metadata). */
 export async function fetchProductBySlug(
   supabase: Db,

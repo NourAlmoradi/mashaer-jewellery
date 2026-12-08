@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { useCategory } from "@/lib/useCategories";
 import { useProducts } from "@/lib/useProducts";
 import { ProductCard } from "./ProductCard";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 
 export function ProductDetail({ product }: { product: Product }) {
   const { t, tx, locale } = useT();
@@ -90,14 +91,14 @@ export function ProductDetail({ product }: { product: Product }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.5 }}
-            className="aspect-square overflow-hidden rounded-lg ring-1 ring-[var(--color-border)]"
+            className="relative aspect-square overflow-hidden rounded-lg ring-1 ring-[var(--color-border)]"
           >
             {product.images?.[activeImage] ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <ProductPhoto
                 src={product.images[activeImage]}
                 alt={tx(product.name)}
-                className="h-full w-full object-cover"
+                sizes="(max-width: 1023px) 100vw, 576px"
+                priority={activeImage === 0}
               />
             ) : (
               <PlaceholderJewel
@@ -113,17 +114,16 @@ export function ProductDetail({ product }: { product: Product }) {
                   key={src}
                   onClick={() => setActiveImage(i)}
                   className={cn(
-                    "aspect-square overflow-hidden rounded ring-1 transition",
+                    "relative aspect-square overflow-hidden rounded ring-1 transition",
                     activeImage === i
                       ? "ring-2 ring-[var(--color-primary)]"
                       : "ring-[var(--color-border)] hover:ring-[var(--color-primary)]",
                   )}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <ProductPhoto
                     src={src}
                     alt={`${tx(product.name)} ${i + 1}`}
-                    className="h-full w-full object-cover"
+                    sizes="(max-width: 1023px) 20vw, 135px"
                   />
                 </button>
               ))}

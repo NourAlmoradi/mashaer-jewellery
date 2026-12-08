@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -26,12 +26,20 @@ import { AuthForm } from "@/components/account/AuthForm";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
 import { fetchMyMemories, type PublicMemory } from "@/lib/supabase/memories";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogState, useProducts } from "@/lib/useProducts";
+import { HOURLY, useFreshness } from "@/lib/freshness";
+import { expectToLeave, leaveTo } from "@/lib/supabase/userSwitch";
+import { useOrdersState } from "@/lib/useOrders";
+import { useCatalogStore } from "@/stores/catalog.store";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { formatDate, formatPrice, cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAddressesStore } from "@/stores/addresses.store";
 import type { Address, AddressInput } from "@/lib/supabase/addresses";
 import { EMIRATES, emirateLabel } from "@/lib/emirates";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+import type { LoadState } from "@/types";
 
 type Tab = "overview" | "orders" | "memories" | "addresses" | "wishlist";
 
@@ -64,8 +72,8 @@ function AccountPageInner() {
   const searchParams = useSearchParams();
   const { user, profile, loading, signOut } = useAuth();
   const orders = useOrdersStore((s) => s.orders);
-  const ordersLoaded = useOrdersStore((s) => s.loaded);
-  const loadOrders = useOrdersStore((s) => s.load);
+  const refreshOrders = useOrdersStore((s) => s.refresh);
+  const ordersState = useOrdersState();
   // The orders store is shared with /admin/orders, where RLS gives an admin
   // every order. This is the personal view, so scope it to the signed-in user.
   const myOrders = useMemo(
@@ -73,13 +81,18 @@ function AccountPageInner() {
     [orders, user?.id],
   );
   const [memoryEntries, setMemoryEntries] = useState<PublicMemory[]>([]);
+  const [memoriesState, setMemoriesState] = useState<LoadState>("loading");
+  const memoriesLoadedAt = useRef<number | null>(null);
   const wishlistIds = useWishlistStore((s) => s.ids);
   const wishlistToggle = useWishlistStore((s) => s.toggle);
   const wishlistLoaded = useWishlistStore((s) => s.loaded);
+  const wishlistFailed = useWishlistStore((s) => s.failed);
   const loadWishlist = useWishlistStore((s) => s.load);
   const addItemToCart = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.setOpen);
   const products = useProducts();
+  const catalogState = useCatalogState();
+  const refreshCatalog = useCatalogStore((s) => s.refresh);
   const [tab, setTab] = useState<Tab>("overview");
   // Supabase publishes the session before router.replace lands, so without
   // this the dashboard flashes for a frame on the way out.
@@ -88,6 +101,7 @@ function AccountPageInner() {
   // Addresses (Supabase-backed)
   const addresses = useAddressesStore((s) => s.addresses);
   const addressesLoaded = useAddressesStore((s) => s.loaded);
+  const addressesFailed = useAddressesStore((s) => s.failed);
   const loadAddresses = useAddressesStore((s) => s.load);
   const addAddress = useAddressesStore((s) => s.add);
   const editAddress = useAddressesStore((s) => s.edit);
@@ -106,20 +120,49 @@ function AccountPageInner() {
     if (!wishlistLoaded) void loadWishlist();
   }, [wishlistLoaded, loadWishlist]);
 
+  // Opening the page re-reads orders an earlier page loaded (D3), once, when
+  // auth first settles. A sign-in or a switch reloads the page (userSwitch.ts).
+  const userId = user?.id;
+  const opened = useRef(false);
   useEffect(() => {
-    if (user && !ordersLoaded) void loadOrders();
-  }, [user, ordersLoaded, loadOrders]);
+    if (loading || opened.current) return;
+    opened.current = true;
+    if (!userId) return;
+    const store = useOrdersStore.getState();
+    void (store.loaded ? store.refresh() : store.load());
+  }, [loading, userId]);
+
+  // Owner-scoped, like `myOrders` above. The shop-wide view is /admin/qr.
+  const loadMemories = useCallback(async () => {
+    if (!user) return;
+    try {
+      setMemoryEntries(await fetchMyMemories(createClient(), user.id));
+      memoriesLoadedAt.current = Date.now();
+      setMemoriesState("ready");
+    } catch {
+      // Memories already on screen stay there with no message.
+      setMemoriesState((s) => (s === "ready" ? s : "failed"));
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!user) {
+      memoriesLoadedAt.current = null;
       setMemoryEntries([]);
+      setMemoriesState("loading");
       return;
     }
-    // Owner-scoped, like `myOrders` above. The shop-wide view is /admin/qr.
-    fetchMyMemories(createClient(), user.id)
-      .then(setMemoryEntries)
-      .catch(() => setMemoryEntries([]));
-  }, [user]);
+    void loadMemories();
+  }, [user, loadMemories]);
+
+  useFreshness(
+    {
+      key: "account-memories",
+      loadedAt: () => memoriesLoadedAt.current,
+      refresh: loadMemories,
+    },
+    HOURLY,
+  );
 
   // Surface OAuth failures: the /auth/callback route bounces back here with
   // ?error=oauth when the Google code exchange fails.
@@ -162,9 +205,13 @@ function AccountPageInner() {
     try {
       const res = await fetch("/api/account/delete", { method: "POST" });
       if (!res.ok) throw new Error("Failed");
-      await signOut();
+      // The account is gone on the server, so the page leaves even if the local sign-out fails.
+      expectToLeave();
+      await signOut().catch(() => {});
       toast.success(locale === "ar" ? "تم حذف الحساب" : "Account deleted");
       setConfirmDeleteAccount(false);
+      // Long enough to read the confirmation before the page starts over.
+      setTimeout(() => leaveTo("/account"), 1500);
     } catch {
       toast.error(
         locale === "ar" ? "تعذّر حذف الحساب" : "Could not delete account",
@@ -241,6 +288,20 @@ function AccountPageInner() {
     0,
   );
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
+  const addressesState: LoadState = addressesLoaded ? "ready" : addressesFailed ? "failed" : "loading";
+  const wishlistIdsState: LoadState = wishlistLoaded ? "ready" : wishlistFailed ? "failed" : "loading";
+  // The wishlist tab shows products, so it also needs the catalogue.
+  const wishlistState: LoadState =
+    wishlistIdsState === "failed" || catalogState === "failed"
+      ? "failed"
+      : wishlistIdsState === "loading" || catalogState === "loading"
+        ? "loading"
+        : "ready";
+  const retryWishlist = () =>
+    Promise.all([
+      wishlistFailed && loadWishlist(),
+      catalogState === "failed" && refreshCatalog(),
+    ]);
 
   return (
     <div className="container-h py-12 lg:py-16">
@@ -311,21 +372,25 @@ function AccountPageInner() {
                 Icon={Package}
                 label={t("account_stat_orders")}
                 value={myOrders.length}
+                state={ordersState}
               />
               <StatTile
                 Icon={ShoppingBag}
                 label={t("account_stat_items")}
                 value={itemsPurchased}
+                state={ordersState}
               />
               <StatTile
                 Icon={QrCode}
                 label={t("account_stat_memories")}
                 value={memoryEntries.length}
+                state={memoriesState}
               />
               <StatTile
                 Icon={Heart}
                 label={t("account_stat_wishlist")}
                 value={wishlistIds.length}
+                state={wishlistIdsState}
               />
             </div>
 
@@ -334,7 +399,11 @@ function AccountPageInner() {
               <h2 className="mb-3 font-display text-xl font-semibold">
                 {t("account_recent_orders")}
               </h2>
-              {myOrders.length === 0 ? (
+              {ordersState === "loading" ? (
+                <ListSkeleton />
+              ) : ordersState === "failed" ? (
+                <LoadFailed onRetry={refreshOrders} />
+              ) : myOrders.length === 0 ? (
                 <Empty
                   label={
                     locale === "ar" ? "لا توجد طلبات بعد" : "No orders yet"
@@ -395,7 +464,11 @@ function AccountPageInner() {
           </div>
         )}
 
-        {tab === "orders" && (
+        {tab === "orders" && ordersState === "loading" && <ListSkeleton />}
+        {tab === "orders" && ordersState === "failed" && (
+          <LoadFailed onRetry={refreshOrders} />
+        )}
+        {tab === "orders" && ordersState === "ready" && (
           <div className="space-y-3">
             {myOrders.length === 0 && (
               <Empty
@@ -437,38 +510,43 @@ function AccountPageInner() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm text-[var(--color-ink-muted)]">
-                {memoryEntries.length} {locale === "ar" ? "ذكرى" : "memories"}
+                {memoriesState === "ready" &&
+                  `${memoryEntries.length} ${locale === "ar" ? "ذكرى" : "memories"}`}
               </p>
               <Link href="/my-memories" className="btn btn-outline btn-sm">
                 {locale === "ar" ? "عرض الكل" : "View all"} →
               </Link>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {memoryEntries.length === 0 && (
-                <Empty
-                  label={
-                    locale === "ar" ? "لا توجد ذكريات بعد" : "No memories yet"
-                  }
-                />
-              )}
-              {memoryEntries.slice(0, 6).map((m) => (
-                <Link
-                  key={m.token}
-                  href={`/memory/${m.token}`}
-                  className="rounded-lg bg-white p-5 ring-1 ring-[var(--color-border)] transition hover:shadow-md"
-                >
-                  <p className="font-display text-lg font-semibold">
-                    {m.title}
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-sm text-[var(--color-ink-muted)]">
-                    {m.message}
-                  </p>
-                  <p className="mt-3 font-mono text-xs text-[var(--color-ink-faint)]">
-                    {m.token}
-                  </p>
-                </Link>
-              ))}
-            </div>
+            {memoriesState === "loading" && <ListSkeleton />}
+            {memoriesState === "failed" && <LoadFailed onRetry={loadMemories} />}
+            {memoriesState === "ready" && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {memoryEntries.length === 0 && (
+                  <Empty
+                    label={
+                      locale === "ar" ? "لا توجد ذكريات بعد" : "No memories yet"
+                    }
+                  />
+                )}
+                {memoryEntries.slice(0, 6).map((m) => (
+                  <Link
+                    key={m.token}
+                    href={`/memory/${m.token}`}
+                    className="rounded-lg bg-white p-5 ring-1 ring-[var(--color-border)] transition hover:shadow-md"
+                  >
+                    <p className="font-display text-lg font-semibold">
+                      {m.title}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-sm text-[var(--color-ink-muted)]">
+                      {m.message}
+                    </p>
+                    <p className="mt-3 font-mono text-xs text-[var(--color-ink-faint)]">
+                      {m.token}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -476,8 +554,8 @@ function AccountPageInner() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm text-[var(--color-ink-muted)]">
-                {addresses.length}{" "}
-                {locale === "ar" ? "عنوان محفوظ" : "saved address(es)"}
+                {addressesState === "ready" &&
+                  `${addresses.length} ${locale === "ar" ? "عنوان محفوظ" : "saved address(es)"}`}
               </p>
               {!showAddrForm && (
                 <button onClick={openNewForm} className="btn btn-gold btn-sm">
@@ -604,7 +682,9 @@ function AccountPageInner() {
             )}
 
             {/* Address cards */}
-            {addresses.length === 0 && !showAddrForm && (
+            {addressesState === "loading" && <ListSkeleton />}
+            {addressesState === "failed" && <LoadFailed onRetry={loadAddresses} />}
+            {addressesState === "ready" && addresses.length === 0 && !showAddrForm && (
               <Empty
                 label={
                   locale === "ar"
@@ -659,7 +739,11 @@ function AccountPageInner() {
 
         {tab === "wishlist" && (
           <div className="space-y-4">
-            {wishlistProducts.length === 0 ? (
+            {wishlistState === "loading" ? (
+              <ListSkeleton />
+            ) : wishlistState === "failed" ? (
+              <LoadFailed onRetry={retryWishlist} />
+            ) : wishlistProducts.length === 0 ? (
               <div className="rounded-lg bg-white p-10 text-center ring-1 ring-[var(--color-border)]">
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rose-50 text-rose-400">
                   <Heart className="h-6 w-6" />
@@ -727,14 +811,13 @@ function AccountPageInner() {
                     >
                       <Link
                         href={`/product/${p.slug}`}
-                        className="shrink-0 h-16 w-16 rounded-md overflow-hidden ring-1 ring-[var(--color-border)] bg-[var(--color-bg-secondary)]"
+                        className="relative shrink-0 h-16 w-16 rounded-md overflow-hidden ring-1 ring-[var(--color-border)] bg-[var(--color-bg-secondary)]"
                       >
                         {p.images?.[0] ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <ProductPhoto
                             src={p.images[0]}
                             alt={p.name.en || p.name.ar}
-                            className="h-full w-full object-cover"
+                            sizes="64px"
                           />
                         ) : (
                           <div
@@ -811,10 +894,12 @@ function StatTile({
   Icon,
   label,
   value,
+  state,
 }: {
   Icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: number;
+  state: LoadState;
 }) {
   return (
     <div className="rounded-xl bg-white p-5 ring-1 ring-[var(--color-border)]">
@@ -822,14 +907,39 @@ function StatTile({
         <div className="grid h-9 w-9 place-items-center rounded-md bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">
           <Icon className="h-4 w-4" />
         </div>
-        <span className="font-display text-2xl font-bold tabular-nums">
-          {value}
-        </span>
+        {state === "loading" ? (
+          <SkeletonGroup>
+            <Skeleton className="h-7 w-8" />
+          </SkeletonGroup>
+        ) : (
+          <span className="font-display text-2xl font-bold tabular-nums">
+            {state === "failed" ? "—" : value}
+          </span>
+        )}
       </div>
       <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
         {label}
       </p>
     </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <SkeletonGroup className="space-y-3">
+      {Array.from({ length: 3 }, (_, i) => (
+        <div
+          key={i}
+          className="flex items-center justify-between gap-4 rounded-lg bg-white p-5 ring-1 ring-[var(--color-border)]"
+        >
+          <div className="w-full space-y-2.5">
+            <Skeleton className="h-3.5 w-2/5" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
+          <Skeleton className="h-6 w-20 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </SkeletonGroup>
   );
 }
 

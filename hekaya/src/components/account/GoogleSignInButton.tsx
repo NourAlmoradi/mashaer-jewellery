@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/utils";
 import { toast } from "sonner";
+import { expectToLeave, leaveTo, stayOnPage } from "@/lib/supabase/userSwitch";
 
 type CredentialResponse = { credential: string };
 
@@ -79,7 +80,6 @@ export function GoogleSignInButton({
   ar: boolean;
   onAuthenticated?: () => void;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   // Mirror AuthForm: honor ?redirect=/checkout, internal paths only.
   const dest = safeRedirectPath(searchParams.get("redirect"));
@@ -94,23 +94,27 @@ export function GoogleSignInButton({
   const onCredential = useCallback(
     async ({ credential }: CredentialResponse) => {
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithIdToken({
-        provider: "google",
-        token: credential,
-        nonce: rawNonceRef.current,
-      });
+      expectToLeave();
+      const { error } = await supabase.auth
+        .signInWithIdToken({
+          provider: "google",
+          token: credential,
+          nonce: rawNonceRef.current,
+        })
+        .catch((thrown: Error) => ({ error: thrown }));
       if (error) {
+        stayOnPage();
         toast.error(error.message);
         return;
       }
       toast.success(ar ? "تم تسجيل الدخول" : "Signed in");
       // Announce BEFORE navigating: the host page must know a redirect is in
       // flight before `user` flips truthy, or it paints its signed-in view for
-      // a frame while router.replace is still fetching `dest`.
+      // a frame while the full-page load of `dest` starts.
       onAuthenticatedRef.current?.();
-      router.replace(dest);
+      leaveTo(dest);
     },
-    [ar, router, dest],
+    [ar, dest],
   );
 
   useEffect(() => {

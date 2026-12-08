@@ -22,13 +22,23 @@ import { Monogram } from "@/components/ui/Logo";
 import { useT } from "@/lib/useT";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/supabase/useAuth";
-import { toast } from "sonner";
+import { useCatalogState } from "@/lib/useProducts";
+import { useCatalogStore } from "@/stores/catalog.store";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { expectToLeave, leaveTo } from "@/lib/supabase/userSwitch";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { t, locale } = useT();
   const pathname = usePathname();
   const router = useRouter();
-  const { user, profile, loading, signOut: authSignOut } = useAuth();
+  const {
+    user,
+    profile,
+    profileFailed,
+    reloadProfile,
+    loading,
+    signOut: authSignOut,
+  } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Gate the whole admin area on a real admin profile.
@@ -38,13 +48,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       router.replace("/account");
       return;
     }
-    // Treat a missing profile as "not admin". `profile` is null both for a
-    // genuinely non-admin row and for a failed/hung profile read (see
-    // AuthProvider's 8s watchdog) — either way the admin UI must not show.
-    if (!profile?.isAdmin) {
+    // A missing profile (a non-admin row, or a hung read past AuthProvider's
+    // 8s watchdog) means "not admin". A failed read is unknown, not a refusal:
+    // the server gate already confirmed the role, so it offers a retry instead.
+    if (!profile?.isAdmin && !profileFailed) {
       router.replace("/");
     }
-  }, [loading, user, profile, router]);
+  }, [loading, user, profile, profileFailed, router]);
 
   const items = [
     {
@@ -98,16 +108,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   ];
 
   const signOut = async () => {
-    await authSignOut();
-    toast.success(t("admin_signed_out"));
-    setMobileOpen(false);
-    router.push("/");
+    expectToLeave();
+    try {
+      await authSignOut();
+    } finally {
+      leaveTo("/");
+    }
   };
 
   const ChevronInline = locale === "ar" ? ChevronLeft : ChevronRight;
 
-  // Block render until we've confirmed an admin session. A null profile (failed
-  // read or non-admin) never renders the shell — only a confirmed `isAdmin`.
+  // Block render until we've confirmed an admin session. Only a confirmed
+  // `isAdmin` renders the shell; a failed profile read shows a retry.
+  if (!loading && user && !profile && profileFailed) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#0f0f0f] px-4 text-white">
+        <LoadFailed dark onRetry={reloadProfile} />
+      </div>
+    );
+  }
   if (loading || !user || !profile?.isAdmin) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#0f0f0f] text-white">
@@ -234,9 +253,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         {/* Main */}
         <main className="min-h-screen px-4 pb-12 pt-6 sm:px-6 lg:px-10 lg:pt-10">
+          <CatalogLoadFailed />
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Shown on every admin screen while the catalogue has failed its first read.
+ * The orders banner lives in the screens that show orders: importing the orders
+ * store here would add its auth listener, and an orders read, to every screen.
+ */
+function CatalogLoadFailed() {
+  const { t } = useT();
+  const failed = useCatalogState() === "failed";
+  const refresh = useCatalogStore((s) => s.refresh);
+  if (!failed) return null;
+  return (
+    <LoadFailed
+      compact
+      dark
+      className="mb-6"
+      body={t("admin_catalog_load_failed")}
+      onRetry={refresh}
+    />
   );
 }

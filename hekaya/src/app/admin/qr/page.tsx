@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Download,
@@ -13,8 +13,20 @@ import {
   X,
 } from "lucide-react";
 import { useT } from "@/lib/useT";
-import { useOrders } from "@/lib/useOrders";
+import { useOrders, useOrdersState } from "@/lib/useOrders";
 import { useProducts } from "@/lib/useProducts";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { OrdersLoadFailed } from "@/components/admin/OrdersLoadFailed";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
+import { ordersFreshness } from "@/stores/orders.store";
+import { catalogFreshness } from "@/stores/catalog.store";
+import {
+  ListSkeletonItems,
+  Skeleton,
+  SkeletonGroup,
+  TableSkeletonRows,
+} from "@/components/ui/Skeleton";
+import type { LoadState } from "@/types";
 import { createClient } from "@/lib/supabase/client";
 import {
   fetchAllMemories,
@@ -43,16 +55,19 @@ type Row = {
   productId?: string;
   categoryId?: string;
   placeholderTone?: string;
-  hasMemory: boolean;
+  /** Null while the memories have not been read: the status is unknown, not "pending". */
+  hasMemory: boolean | null;
   title: string;
-  photos: number;
+  photos: number | null;
 };
 
 export default function AdminQrPage() {
   const { t, locale } = useT();
   const storeOrders = useOrders();
+  const ordersState = useOrdersState();
   const products = useProducts();
   const [memories, setMemories] = useState<Record<string, PublicMemory>>({});
+  const [memoriesState, setMemoriesState] = useState<LoadState>("loading");
   const [query, setQuery] = useState("");
   // The QR image is generated on demand (not for every row) and shown in a
   // modal with a download link. `memoryUrlFor` encodes the production URL.
@@ -62,20 +77,36 @@ export default function AdminQrPage() {
     dataUrl: string;
   } | null>(null);
 
+  const memoriesLoadedAt = useRef<number | null>(null);
   const reloadMemories = async () => {
     try {
       const all = await fetchAllMemories(createClient());
       setMemories(
         Object.fromEntries(all.map((m) => [m.token, m])),
       );
+      memoriesLoadedAt.current = Date.now();
+      setMemoriesState("ready");
     } catch {
-      /* ignore — RLS or network */
+      // Statuses already on screen stay there with no message.
+      setMemoriesState((s) => (s === "ready" ? s : "failed"));
     }
   };
 
   useEffect(() => {
     void reloadMemories();
   }, []);
+
+  useFreshness(ordersFreshness, EVERY_RETURN, true);
+  useFreshness(catalogFreshness, EVERY_RETURN, true);
+  useFreshness(
+    {
+      key: "admin-memories",
+      loadedAt: () => memoriesLoadedAt.current,
+      failed: () => memoriesState === "failed",
+      refresh: reloadMemories,
+    },
+    EVERY_RETURN,
+  );
 
   // Token whose PIN is being reset (null = dialog closed). Replaces
   // window.prompt, which rendered the PIN in plain text (M14).
@@ -163,7 +194,8 @@ export default function AdminQrPage() {
 
   /** Open the delete dialog, or explain that there is nothing to delete. */
   const askDelete = (token: string) => {
-    if (!memories[token]) {
+    // Unread statuses are unknown; deleting a token with no memory removes nothing.
+    if (memoriesState === "ready" && !memories[token]) {
       toast.info(t("admin_qr_no_memory"));
       return;
     }
@@ -187,6 +219,7 @@ export default function AdminQrPage() {
 
   const rows: Row[] = useMemo(() => {
     const allOrders = storeOrders;
+    const known = memoriesState === "ready";
     return allOrders.flatMap((o) =>
       o.qrTokens.map((token, i) => {
         const memory = memories[token];
@@ -203,17 +236,24 @@ export default function AdminQrPage() {
           productId,
           categoryId: product?.categoryId,
           placeholderTone: product?.placeholderTone,
-          hasMemory: !!memory,
-          title: memory?.title || t("admin_qr_no_title"),
-          photos: memory?.photos?.length ?? 0,
+          hasMemory: known ? !!memory : null,
+          title: known ? memory?.title || t("admin_qr_no_title") : "—",
+          photos: known ? (memory?.photos?.length ?? 0) : null,
         };
       }),
     );
-  }, [storeOrders, memories, locale, t, products]);
+  }, [storeOrders, memories, memoriesState, locale, t, products]);
 
   const totalGenerated = rows.length;
   const setUp = rows.filter((r) => r.hasMemory).length;
   const pending = totalGenerated - setUp;
+  // Set-up and pending counts need both reads.
+  const statusState: LoadState =
+    ordersState === "failed" || memoriesState === "failed"
+      ? "failed"
+      : ordersState === "ready" && memoriesState === "ready"
+        ? "ready"
+        : "loading";
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -227,20 +267,21 @@ export default function AdminQrPage() {
   }, [rows, query]);
 
   const stats = [
-    { label: t("admin_qr_total_generated"), value: totalGenerated },
-    { label: t("admin_qr_set_up"), value: setUp },
-    { label: t("admin_qr_pending_setup"), value: pending },
+    { label: t("admin_qr_total_generated"), value: totalGenerated, state: ordersState },
+    { label: t("admin_qr_set_up"), value: setUp, state: statusState },
+    { label: t("admin_qr_pending_setup"), value: pending, state: statusState },
   ];
 
   return (
     <>
+      <OrdersLoadFailed />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
             {t("admin_qr_codes")}
           </h1>
-          <p className="mt-1 text-sm text-white/50">
-            {totalGenerated} {t("admin_qr_pages_generated")}
+          <p className="mt-1 min-h-5 text-sm text-white/50">
+            {ordersState === "ready" && `${totalGenerated} ${t("admin_qr_pages_generated")}`}
           </p>
         </div>
         <div className="inline-flex items-center gap-2">
@@ -259,10 +300,20 @@ export default function AdminQrPage() {
           </button>
           <div className="inline-flex items-center gap-2 rounded-md bg-[#1a1508] px-3 py-2 text-sm font-medium text-[#c9a96e] ring-1 ring-[#c9a96e]/20">
             <QrCode className="h-4 w-4" />
-            {setUp} {t("admin_qr_active").toLowerCase()}
+            {statusState === "ready" ? setUp : "—"} {t("admin_qr_active").toLowerCase()}
           </div>
         </div>
       </div>
+
+      {memoriesState === "failed" && (
+        <LoadFailed
+          compact
+          dark
+          className="mt-6"
+          body={t("admin_memories_load_failed")}
+          onRetry={reloadMemories}
+        />
+      )}
 
       {/* Stat cards */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -271,9 +322,15 @@ export default function AdminQrPage() {
             key={s.label}
             className="rounded-xl border border-white/5 bg-[#141414] p-5"
           >
-            <p className="font-display text-3xl font-semibold text-white">
-              {s.value}
-            </p>
+            {s.state === "loading" ? (
+              <SkeletonGroup dark>
+                <Skeleton className="h-9 w-16" />
+              </SkeletonGroup>
+            ) : (
+              <p className="font-display text-3xl font-semibold text-white">
+                {s.state === "failed" ? "—" : s.value}
+              </p>
+            )}
             <p className="mt-2 text-sm text-white/50">{s.label}</p>
           </div>
         ))}
@@ -322,6 +379,7 @@ export default function AdminQrPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
+              {ordersState === "loading" && <TableSkeletonRows cols={7} />}
               {filtered.map((r) => (
                 <tr key={r.token} className="hover:bg-white/[0.02]">
                   <td className="px-4 py-4">
@@ -341,20 +399,24 @@ export default function AdminQrPage() {
                     {r.slug}
                   </td>
                   <td className="px-4 py-4 text-white/70">{r.productLabel}</td>
-                  <td className="px-4 py-4 text-white/80">{r.photos}</td>
+                  <td className="px-4 py-4 text-white/80">{r.photos ?? "—"}</td>
                   <td className="px-4 py-4">
-                    <span
-                      className={cn(
-                        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1",
-                        r.hasMemory
-                          ? "bg-emerald-300/15 text-emerald-300 ring-emerald-300/30"
-                          : "bg-amber-200/15 text-amber-300 ring-amber-300/30",
-                      )}
-                    >
-                      {r.hasMemory
-                        ? t("admin_qr_active")
-                        : t("admin_qr_pending")}
-                    </span>
+                    {r.hasMemory === null ? (
+                      <span className="text-white/40">—</span>
+                    ) : (
+                      <span
+                        className={cn(
+                          "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1",
+                          r.hasMemory
+                            ? "bg-emerald-300/15 text-emerald-300 ring-emerald-300/30"
+                            : "bg-amber-200/15 text-amber-300 ring-amber-300/30",
+                        )}
+                      >
+                        {r.hasMemory
+                          ? t("admin_qr_active")
+                          : t("admin_qr_pending")}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-4 text-white/60">
                     {formatDate(r.createdAt, locale)}
@@ -397,7 +459,7 @@ export default function AdminQrPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {ordersState === "ready" && filtered.length === 0 && (
                 <tr>
                   <td
                     colSpan={7}
@@ -435,20 +497,22 @@ export default function AdminQrPage() {
                     {r.productLabel}
                   </p>
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ring-1",
-                    r.hasMemory
-                      ? "bg-emerald-300/15 text-emerald-300 ring-emerald-300/30"
-                      : "bg-amber-200/15 text-amber-300 ring-amber-300/30",
-                  )}
-                >
-                  {r.hasMemory ? t("admin_qr_active") : t("admin_qr_pending")}
-                </span>
+                {r.hasMemory !== null && (
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ring-1",
+                      r.hasMemory
+                        ? "bg-emerald-300/15 text-emerald-300 ring-emerald-300/30"
+                        : "bg-amber-200/15 text-amber-300 ring-amber-300/30",
+                    )}
+                  >
+                    {r.hasMemory ? t("admin_qr_active") : t("admin_qr_pending")}
+                  </span>
+                )}
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <div className="text-xs text-white/50">
-                  {r.photos} {t("admin_qr_photos").toLowerCase()} ·{" "}
+                  {r.photos ?? "—"} {t("admin_qr_photos").toLowerCase()} ·{" "}
                   {formatDate(r.createdAt, locale)}
                 </div>
                 <div className="flex gap-1">
@@ -485,7 +549,8 @@ export default function AdminQrPage() {
               </div>
             </li>
           ))}
-          {filtered.length === 0 && (
+          {ordersState === "loading" && <ListSkeletonItems />}
+          {ordersState === "ready" && filtered.length === 0 && (
             <li className="p-8 text-center text-sm text-white/40">
               {locale === "ar" ? "لا توجد رموز QR بعد." : "No QR codes yet."}
             </li>

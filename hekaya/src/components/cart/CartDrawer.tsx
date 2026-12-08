@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -17,15 +18,21 @@ import {
   PlaceholderJewel,
   kindFromCategory,
 } from "@/components/ui/PlaceholderJewel";
-import { useProducts } from "@/lib/useProducts";
+import { useCatalogStore } from "@/stores/catalog.store";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 
 export function CartDrawer() {
   const { t, tx, locale, dir } = useT();
   const router = useRouter();
   const { user } = useAuth();
-  const products = useProducts();
+  const products = useCatalogStore((s) => s.products);
+  const loadCatalog = useCatalogStore((s) => s.load);
   const items = useCartStore((s) => s.items);
   const isOpen = useCartStore((s) => s.isOpen);
+  // The drawer is on every page; only an open drawer with items needs the photos.
+  useEffect(() => {
+    if (isOpen && items.length > 0) void loadCatalog();
+  }, [isOpen, items.length, loadCatalog]);
   const setOpen = useCartStore((s) => s.setOpen);
   const removeItem = useCartStore((s) => s.removeItem);
   const updateQty = useCartStore((s) => s.updateQty);
@@ -123,13 +130,12 @@ export function CartDrawer() {
                         key={`${item.productId}-${item.variationId ?? ""}`}
                         className="flex gap-4 border-b border-[var(--color-border)] py-4"
                       >
-                        <div className="h-24 w-24 shrink-0 overflow-hidden rounded">
+                        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded">
                           {product?.images?.[0] ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
+                            <ProductPhoto
                               src={product.images[0]}
                               alt={tx(item.name)}
-                              className="h-full w-full object-cover"
+                              sizes="96px"
                             />
                           ) : product ? (
                             <PlaceholderJewel

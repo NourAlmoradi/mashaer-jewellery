@@ -5,7 +5,8 @@ import {
   Amiri,
   Noto_Sans_Arabic,
 } from "next/font/google";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { SPLASH_OFF_COOKIE, entersFromOutside } from "@/lib/splash";
 import "./globals.css";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { Providers } from "@/components/Providers";
@@ -121,6 +122,7 @@ export default async function RootLayout({
   const cookieLocale = cookieStore.get("mashaer-locale")?.value;
   const locale: Locale = cookieLocale === "en" ? "en" : "ar";
   const dir = locale === "ar" ? "rtl" : "ltr";
+  const showSplash = !cookieStore.has(SPLASH_OFF_COOKIE) && entersFromOutside(await headers());
 
   return (
     <html
@@ -137,7 +139,7 @@ export default async function RootLayout({
           }}
         />
         <Providers initialLocale={locale}>
-          <SiteChrome>{children}</SiteChrome>
+          <SiteChrome showSplash={showSplash}>{children}</SiteChrome>
         </Providers>
       </body>
     </html>

@@ -16,13 +16,15 @@ type CartState = {
   clear: () => void;
   /** Sync persisted line prices to the catalog. Returns how many changed. */
   reconcilePrices: (priceOf: (productId: string) => number | undefined) => number;
+  /** Drop lines whose product is no longer for sale. Returns the removed lines. */
+  removeUnavailable: (isAvailable: (productId: string) => boolean) => CartItem[];
 };
 
 const keyOf = (id: string, v?: string) => `${id}__${v ?? ""}`;
 
 export const useCartStore = create<CartState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
       isOpen: false,
       qrChoice: "per_order",
@@ -61,17 +63,21 @@ export const useCartStore = create<CartState>()(
       clear: () => set({ items: [] }),
       reconcilePrices: (priceOf) => {
         let changed = 0;
-        set((state) => ({
-          items: state.items.map((i) => {
-            const live = priceOf(i.productId);
-            if (live !== undefined && live !== i.price) {
-              changed++;
-              return { ...i, price: live };
-            }
-            return i;
-          }),
-        }));
+        const items = get().items.map((i) => {
+          const live = priceOf(i.productId);
+          if (live !== undefined && live !== i.price) {
+            changed++;
+            return { ...i, price: live };
+          }
+          return i;
+        });
+        if (changed > 0) set({ items });
         return changed;
+      },
+      removeUnavailable: (isAvailable) => {
+        const removed = get().items.filter((i) => !isAvailable(i.productId));
+        if (removed.length > 0) set({ items: get().items.filter((i) => isAvailable(i.productId)) });
+        return removed;
       },
     }),
     {

@@ -65,6 +65,7 @@ export function Header({ overlay = false }: HeaderProps) {
             href="/"
             className="flex min-w-0 items-center transition-opacity hover:opacity-85"
             aria-label={t("brandFull")}
+            data-site-logo
           >
             <Logo color={overHero ? "light" : "gold"} />
           </Link>

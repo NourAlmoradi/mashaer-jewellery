@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -24,14 +24,19 @@ import {
   Cell,
 } from "recharts";
 import { useT } from "@/lib/useT";
-import { useOrders } from "@/lib/useOrders";
+import { useOrders, useOrdersState } from "@/lib/useOrders";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAllMemories } from "@/lib/supabase/memories";
 import { formatPrice, formatDate, cn } from "@/lib/utils";
+import { Skeleton, SkeletonGroup, TableSkeletonRows } from "@/components/ui/Skeleton";
+import { OrdersLoadFailed } from "@/components/admin/OrdersLoadFailed";
+import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
+import { ordersFreshness } from "@/stores/orders.store";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_PILL,
   countsTowardRevenue,
+  type LoadState,
   type OrderStatus,
 } from "@/types";
 
@@ -48,13 +53,36 @@ const STATUS_COLORS: Record<OrderStatus, string> = {
 export default function AdminDashboard() {
   const { t, locale } = useT();
   const allOrders = useOrders();
+  const ordersState = useOrdersState();
   const [activeQr, setActiveQr] = useState(0);
+  const [qrState, setQrState] = useState<LoadState>("loading");
+  const qrLoadedAt = useRef<number | null>(null);
+
+  const loadQr = useCallback(async () => {
+    try {
+      const m = await fetchAllMemories(createClient());
+      setActiveQr(m.length);
+      qrLoadedAt.current = Date.now();
+      setQrState("ready");
+    } catch {
+      setQrState((s) => (s === "ready" ? s : "failed"));
+    }
+  }, []);
 
   useEffect(() => {
-    fetchAllMemories(createClient())
-      .then((m) => setActiveQr(m.length))
-      .catch(() => setActiveQr(0));
-  }, []);
+    void loadQr();
+  }, [loadQr]);
+
+  useFreshness(ordersFreshness, EVERY_RETURN, true);
+  useFreshness(
+    {
+      key: "admin-memory-count",
+      loadedAt: () => qrLoadedAt.current,
+      failed: () => qrState === "failed",
+      refresh: loadQr,
+    },
+    EVERY_RETURN,
+  );
 
   const totalRevenue = allOrders
     .filter((o) => countsTowardRevenue(o.status))
@@ -107,24 +135,28 @@ export default function AdminDashboard() {
       value: totalOrders.toLocaleString(),
       delta: deltas.orders,
       Icon: Package,
+      state: ordersState,
     },
     {
       label: t("admin_total_revenue"),
       value: formatPrice(totalRevenue, locale),
       delta: deltas.revenue,
       Icon: DollarSign,
+      state: ordersState,
     },
     {
       label: t("admin_active_qr"),
       value: activeQr.toLocaleString(),
       delta: null,
       Icon: QrCode,
+      state: qrState,
     },
     {
       label: t("admin_total_customers"),
       value: totalCustomers.toLocaleString(),
       delta: deltas.customers,
       Icon: Users,
+      state: ordersState,
     },
   ];
 
@@ -197,6 +229,7 @@ export default function AdminDashboard() {
 
   return (
     <>
+      <OrdersLoadFailed />
       <div>
         <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
           {t("admin_dashboard")}
@@ -221,7 +254,7 @@ export default function AdminDashboard() {
                 <div className="grid h-9 w-9 place-items-center rounded-md bg-white/[0.04] text-[#c9a96e]">
                   <s.Icon className="h-5 w-5" />
                 </div>
-                {s.delta !== null && (
+                {s.delta !== null && s.state === "ready" && (
                   <span
                     className={cn(
                       "inline-flex items-center gap-1 text-xs font-semibold",
@@ -234,9 +267,15 @@ export default function AdminDashboard() {
                   </span>
                 )}
               </div>
-              <p className="mt-5 font-display text-3xl font-semibold text-white">
-                {s.value}
-              </p>
+              {s.state === "loading" ? (
+                <SkeletonGroup dark className="mt-5">
+                  <Skeleton className="h-9 w-24" />
+                </SkeletonGroup>
+              ) : (
+                <p className="mt-5 font-display text-3xl font-semibold text-white">
+                  {s.state === "failed" ? "—" : s.value}
+                </p>
+              )}
               <p className="mt-1 text-sm text-white/50">{s.label}</p>
             </motion.div>
           );
@@ -253,44 +292,48 @@ export default function AdminDashboard() {
             {t("admin_orders_by_status_sub")}
           </p>
           <div className="mt-5 h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <BarChart
-                data={statusData}
-                margin={{ top: 10, right: 10, bottom: 0, left: -10 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="rgba(255,255,255,0.06)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                  contentStyle={{
-                    background: "#0a0a0a",
-                    border: "1px solid rgba(201,169,110,0.3)",
-                    borderRadius: 8,
-                    color: "#c9a96e",
-                  }}
-                  labelStyle={{ color: "#fff", fontWeight: 600 }}
-                />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                  {statusData.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {ordersState !== "ready" ? (
+              <ChartPlaceholder state={ordersState} />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart
+                  data={statusData}
+                  margin={{ top: 10, right: 10, bottom: 0, left: -10 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.06)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                    contentStyle={{
+                      background: "#0a0a0a",
+                      border: "1px solid rgba(201,169,110,0.3)",
+                      borderRadius: 8,
+                      color: "#c9a96e",
+                    }}
+                    labelStyle={{ color: "#fff", fontWeight: 600 }}
+                  />
+                  <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                    {statusData.map((entry, i) => (
+                      <Cell key={i} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -302,52 +345,56 @@ export default function AdminDashboard() {
             {t("admin_revenue_trend_sub")}
           </p>
           <div className="mt-5 h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <AreaChart
-                data={revenueData}
-                margin={{ top: 10, right: 10, bottom: 0, left: -10 }}
-              >
-                <defs>
-                  <linearGradient id="revGold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#c9a96e" stopOpacity={0.5} />
-                    <stop offset="100%" stopColor="#c9a96e" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="rgba(255,255,255,0.06)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  cursor={{ stroke: "rgba(201,169,110,0.4)" }}
-                  contentStyle={{
-                    background: "#0a0a0a",
-                    border: "1px solid rgba(201,169,110,0.3)",
-                    borderRadius: 8,
-                    color: "#c9a96e",
-                  }}
-                  labelStyle={{ color: "#fff", fontWeight: 600 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="#c9a96e"
-                  strokeWidth={2}
-                  fill="url(#revGold)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            {ordersState !== "ready" ? (
+              <ChartPlaceholder state={ordersState} />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <AreaChart
+                  data={revenueData}
+                  margin={{ top: 10, right: 10, bottom: 0, left: -10 }}
+                >
+                  <defs>
+                    <linearGradient id="revGold" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#c9a96e" stopOpacity={0.5} />
+                      <stop offset="100%" stopColor="#c9a96e" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.06)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ stroke: "rgba(201,169,110,0.4)" }}
+                    contentStyle={{
+                      background: "#0a0a0a",
+                      border: "1px solid rgba(201,169,110,0.3)",
+                      borderRadius: 8,
+                      color: "#c9a96e",
+                    }}
+                    labelStyle={{ color: "#fff", fontWeight: 600 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#c9a96e"
+                    strokeWidth={2}
+                    fill="url(#revGold)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
@@ -387,6 +434,7 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
+              {ordersState === "loading" && <TableSkeletonRows rows={3} cols={5} />}
               {allOrders.slice(0, 5).map((o) => {
                 const itemsCount = o.items.reduce((s, i) => s + i.qty, 0);
                 return (
@@ -419,5 +467,21 @@ export default function AdminDashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+/** Stands in for a chart until the orders are read; a failed read shows a dash, not empty bars. */
+function ChartPlaceholder({ state }: { state: LoadState }) {
+  if (state === "failed") {
+    return (
+      <div className="grid h-full place-items-center font-display text-3xl text-white/30">
+        —
+      </div>
+    );
+  }
+  return (
+    <SkeletonGroup dark className="h-full">
+      <Skeleton className="h-full w-full rounded-lg" />
+    </SkeletonGroup>
   );
 }
