@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ar, bodyText, byKey, count, failReads, installClock, open, readSession, restoreReads, returnToTab, setTabVisible, signInCookie, Tracker } from "./support/app";
-import { api } from "./support/db";
+import { api, sql } from "./support/db";
 import { reached } from "./support/env";
 import { record } from "./support/record";
 import { ORDERS, SHIPPING, STORE, USERS, addCustomRequests, addOrder, product, reset } from "./support/seed";
@@ -363,4 +363,39 @@ test("S20 the admin sees a new order", async ({ page, context }) => {
   const hourly = (await bodyText(page)).includes("HK-E2E-NEW3");
   record("S20", "a new order shows within 65 minutes while the screen stays visible", hourly);
   expect(hourly).toBe(true);
+});
+
+test("S03 a slow hourly re-read of the account memories never replaces a newer one", { tag: "@review" }, async ({ page, context }) => {
+  await installClock(page);
+  await signInCookie(context, USERS.a);
+  // The 2nd read is answered now but delivered late; the 3rd, made after a new memory exists, lands first.
+  let reads = 0;
+  let deliver!: () => void;
+  const late = new Promise<void>((resolve) => (deliver = resolve));
+  await page.route("**/rest/v1/memories?*", async (route) => {
+    reads++;
+    if (reads !== 2) return route.continue();
+    const response = await route.fetch();
+    await late;
+    await route.fulfill({ response });
+  });
+  const shown = () => page.evaluate(() => /(\d+) ذكرى/.exec(document.body.innerText)?.[1] ?? "(none)");
+  const tracker = new Tracker(page);
+  await open(page, tracker, "/account?tab=memories");
+  const first = await shown();
+
+  await page.clock.fastForward("01:05:00");
+  await expect.poll(() => reads).toBe(2);
+  sql(`insert into public.memories (token, order_id, product_id, product_label, pin_hash, title, message)
+       values ('e2etok0002', '${ORDERS.aDelivered}', '${product(1).id}', 'Gold Star Necklace', crypt('1234', gen_salt('bf')), 'Second memory of A', 'Newer')`);
+  await page.clock.fastForward("01:05:00");
+  await expect.poll(() => reads).toBe(3);
+  await expect.poll(shown).toBe("2");
+
+  deliver();
+  await page.waitForTimeout(800);
+  const after = await shown();
+  record("S03", "account memories: count at open / after the late older read is delivered", `${first} / ${after}`);
+  expect(first).toBe("1");
+  expect(after).toBe("2");
 });

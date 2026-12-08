@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-export const HOUR = 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 /** How often a visible tab looks for data past its limit. Looking costs no request. */
 const CHECK_EVERY = 60 * 1000;
 

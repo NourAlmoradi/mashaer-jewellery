@@ -83,6 +83,8 @@ function AccountPageInner() {
   const [memoryEntries, setMemoryEntries] = useState<PublicMemory[]>([]);
   const [memoriesState, setMemoriesState] = useState<LoadState>("loading");
   const memoriesLoadedAt = useRef<number | null>(null);
+  // Only the newest request may write, so a late answer never replaces a newer one.
+  const memoriesRequest = useRef(0);
   const wishlistIds = useWishlistStore((s) => s.ids);
   const wishlistToggle = useWishlistStore((s) => s.toggle);
   const wishlistLoaded = useWishlistStore((s) => s.loaded);
@@ -135,18 +137,22 @@ function AccountPageInner() {
   // Owner-scoped, like `myOrders` above. The shop-wide view is /admin/qr.
   const loadMemories = useCallback(async () => {
     if (!user) return;
+    const id = ++memoriesRequest.current;
     try {
-      setMemoryEntries(await fetchMyMemories(createClient(), user.id));
+      const entries = await fetchMyMemories(createClient(), user.id);
+      if (id !== memoriesRequest.current) return;
+      setMemoryEntries(entries);
       memoriesLoadedAt.current = Date.now();
       setMemoriesState("ready");
     } catch {
       // Memories already on screen stay there with no message.
-      setMemoriesState((s) => (s === "ready" ? s : "failed"));
+      if (id === memoriesRequest.current) setMemoriesState((s) => (s === "ready" ? s : "failed"));
     }
   }, [user]);
 
   useEffect(() => {
     if (!user) {
+      memoriesRequest.current++;
       memoriesLoadedAt.current = null;
       setMemoryEntries([]);
       setMemoriesState("loading");
