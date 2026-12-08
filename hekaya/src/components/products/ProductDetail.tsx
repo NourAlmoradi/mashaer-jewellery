@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   Heart,
   Minus,
@@ -24,14 +23,13 @@ import { toast } from "sonner";
 import { useCategory } from "@/lib/useCategories";
 import { useProducts } from "@/lib/useProducts";
 import { ProductCard } from "./ProductCard";
-import { ProductPhoto } from "@/components/ui/ProductPhoto";
+import { ProductGallery } from "./ProductGallery";
 
 export function ProductDetail({ product }: { product: Product }) {
   const { t, tx, locale } = useT();
   const { addItem, setOpen } = useCartStore();
   const { inWishlist, toggle: toggleWishlist } = useWishlistToggle(product.id);
   const [qty, setQty] = useState(1);
-  const [activeImage, setActiveImage] = useState(0);
   const [tab, setTab] = useState<"description" | "shipping" | "care">(
     "description",
   );
@@ -85,51 +83,16 @@ export function ProductDetail({ product }: { product: Product }) {
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
         {/* Gallery */}
-        <div>
-          <motion.div
-            key={activeImage}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.5 }}
-            className="relative aspect-square overflow-hidden rounded-lg ring-1 ring-[var(--color-border)]"
-          >
-            {product.images?.[activeImage] ? (
-              <ProductPhoto
-                src={product.images[activeImage]}
-                alt={tx(product.name)}
-                sizes="(max-width: 1023px) 100vw, 576px"
-                priority={activeImage === 0}
-              />
-            ) : (
-              <PlaceholderJewel
-                kind={kindFromCategory(product.categoryId)}
-                tone={product.placeholderTone}
-              />
-            )}
-          </motion.div>
-          {product.images && product.images.length > 1 && (
-            <div className="mt-3 grid grid-cols-4 gap-3">
-              {product.images.slice(0, 4).map((src, i) => (
-                <button
-                  key={src}
-                  onClick={() => setActiveImage(i)}
-                  className={cn(
-                    "relative aspect-square overflow-hidden rounded ring-1 transition",
-                    activeImage === i
-                      ? "ring-2 ring-[var(--color-primary)]"
-                      : "ring-[var(--color-border)] hover:ring-[var(--color-primary)]",
-                  )}
-                >
-                  <ProductPhoto
-                    src={src}
-                    alt={`${tx(product.name)} ${i + 1}`}
-                    sizes="(max-width: 1023px) 20vw, 135px"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ProductGallery
+          images={product.images ?? []}
+          alt={tx(product.name)}
+          placeholder={
+            <PlaceholderJewel
+              kind={kindFromCategory(product.categoryId)}
+              tone={product.placeholderTone}
+            />
+          }
+        />
 
         {/* Info */}
         <div>

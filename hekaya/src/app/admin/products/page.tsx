@@ -96,9 +96,8 @@ export default function AdminProducts() {
       const urls: string[] = [];
       for (const f of picked) {
         try {
-          // Validate + downscale to ≤1600px at high quality, then upload the
-          // URL (not base64) to the public product-images bucket.
-          const blob = await prepareImage(f, { maxDim: 1600, quality: 0.92 });
+          // 2400 px keeps a 2.5x zoom close to sharp (owner's choice 2026-12-08); visitors get resized copies.
+          const blob = await prepareImage(f, { maxDim: 2400, quality: 0.92 });
           urls.push(await uploadProductImage(supabase, blob));
         } catch (e) {
           if (e instanceof ImageError && e.code === "not-image") {
