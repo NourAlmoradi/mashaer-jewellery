@@ -16,17 +16,23 @@ test.beforeAll(async () => {
 });
 
 const SPLASH = "[data-splash]";
+// Recordings, filmstrips and paint timings are for showing the owner, not for guarding behaviour.
+const MEDIA = process.env.E2E_MEDIA === "1";
+const ONLY_ON_REQUEST = "Runs only with E2E_MEDIA=1";
 const SHOTS = path.join(__dirname, "results", "shots");
 
 /** Counts splash elements each page adds, and when its exit started (ms after navigation). */
 async function watchSplash(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     const seen = new WeakSet<Element>();
-    const state = { seen: 0, exitAt: -1 };
+    const state = { seen: 0, exitAt: -1, goneAt: -1 };
     (window as unknown as { __splash: typeof state }).__splash = state;
     new MutationObserver(() => {
       const el = document.querySelector("[data-splash]");
-      if (!el) return;
+      if (!el) {
+        if (state.seen && state.goneAt < 0) state.goneAt = performance.now();
+        return;
+      }
       if (!seen.has(el)) {
         seen.add(el);
         state.seen++;
@@ -37,12 +43,12 @@ async function watchSplash(context: BrowserContext): Promise<void> {
 }
 
 const splashState = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __splash: { seen: number; exitAt: number } }).__splash);
+  page.evaluate(() => (window as unknown as { __splash: { seen: number; exitAt: number; goneAt: number } }).__splash);
 
 /** Splashes shown on the current page, once it has gone. */
 async function settled(page: Page): Promise<number> {
   await page.waitForLoadState("load");
-  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 4000 });
+  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 8000 });
   return (await splashState(page)).seen;
 }
 
@@ -157,11 +163,11 @@ test("S27 without JavaScript it still leaves on its own, and the header logo com
   const early = await veilStyle(page);
   const logoEarly = await headerLogoOpacity(page);
   const skip = await page.locator("[data-splash-skip]").count();
-  await page.waitForTimeout(2400);
+  await page.waitForTimeout(6200);
   const late = await veilStyle(page);
   const logoLate = await headerLogoOpacity(page);
   record("S27", "no JavaScript, at first paint: veil opacity / header logo opacity / skip buttons", `${early?.opacity ?? "(none)"} / ${logoEarly} / ${skip}`);
-  record("S27", "no JavaScript, 2.4 s later: veil opacity, visibility / header logo opacity", late ? `${late.opacity}, ${late.visibility} / ${logoLate}` : `(none) / ${logoLate}`);
+  record("S27", "no JavaScript, 6.2 s later: veil opacity, visibility / header logo opacity", late ? `${late.opacity}, ${late.visibility} / ${logoLate}` : `(none) / ${logoLate}`);
   await context.close();
   expect(skip).toBe(0);
   expect(logoLate).toBe("1");
@@ -197,14 +203,14 @@ test("S27 reduced motion: nothing moves, a short fade", { tag: "@cp8" }, async (
   const context = await browser.newContext({ baseURL: BASE_URL, locale: "ar-AE", reducedMotion: "reduce", storageState: FIRST_VISIT });
   const page = await context.newPage();
   await page.goto("/", { waitUntil: "commit" });
-  const shown = await page.waitForSelector(SPLASH, { state: "attached", timeout: 5000 }).catch(() => null);
+  const shown = await page.waitForSelector(SPLASH, { state: "attached", timeout: 8000 }).catch(() => null);
   const line = shown
     ? await page.evaluate(() => {
         const s = getComputedStyle(document.querySelector("[data-splash] path")!);
         return `${s.animationName} / dashoffset ${s.strokeDashoffset}`;
       })
     : "(none)";
-  const exit = shown ? await page.waitForSelector('[data-splash="exit"]', { timeout: 5000 }).then(() => veilStyle(page)).catch(() => null) : null;
+  const exit = shown ? await page.waitForSelector('[data-splash="exit"]', { timeout: 8000 }).then(() => veilStyle(page)).catch(() => null) : null;
   record("S27", "reduced motion: thread animation / dash offset", line);
   record("S27", "reduced motion: exit animation", exit ? `${exit.animation.includes("fade") ? "fade" : exit.animation} ${exit.duration}` : "(none)");
   await context.close();
@@ -215,14 +221,14 @@ test("S27 reduced motion: nothing moves, a short fade", { tag: "@cp8" }, async (
   }
 });
 
-test("S27 at 1.3 s the logo flies into the header logo while the page clears", { tag: "@cp8" }, async ({ page, context }) => {
+test("S27 three seconds after it paints, the logo flies into the header logo while the page clears", { tag: "@cp8" }, async ({ page, context }) => {
   await watchSplash(context);
   await page.goto("/", { waitUntil: "commit" });
-  const shown = await page.waitForSelector(SPLASH, { state: "attached", timeout: 5000 }).catch(() => null);
+  const shown = await page.waitForSelector(SPLASH, { state: "attached", timeout: 8000 }).catch(() => null);
   const drawing = shown ? await page.evaluate(() => getComputedStyle(document.querySelector("[data-splash] path")!).animationName) : "(none)";
   const logoWhileShown = shown ? await headerLogoOpacity(page) : "(none)";
   const flight = shown
-    ? await page.waitForSelector('[data-splash="exit"]', { timeout: 5000 }).then(() =>
+    ? await page.waitForSelector('[data-splash="exit"]', { timeout: 8000 }).then(() =>
         page.evaluate(() => {
           const root = document.querySelector<HTMLElement>("[data-splash]")!;
           const [veil, logo] = [root.children[0] as HTMLElement, root.children[1] as HTMLElement];
@@ -242,14 +248,15 @@ test("S27 at 1.3 s the logo flies into the header logo while the page clears", {
         }),
       ).catch(() => ({ names: "(none)", offset: -1, headerLogoAtTakeoff: "(none)" }))
     : { names: "(none)", offset: -1, headerLogoAtTakeoff: "(none)" };
-  const exitAt = Math.round((await splashState(page)).exitAt);
-  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 4000 });
+  const paint = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0);
+  const exitAt = Math.round((await splashState(page)).exitAt - paint);
+  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 8000 });
   const logoAfter = await headerLogoOpacity(page);
   record("S27", "thread animation while shown", drawing.includes("draw") ? "draw" : drawing);
   record("S27", "header logo opacity while shown / as the flight starts / after", `${logoWhileShown} / ${flight.headerLogoAtTakeoff} / ${logoAfter}`);
   record("S27", "exit animations: veil / logo / page", flight.names);
   record("S27", "flight end: distance from the header logo's centre (px)", flight.offset);
-  record("S27", "exit started (ms after navigation; set to 1300)", exitAt);
+  record("S27", "exit started (ms after first paint; set to 3000)", exitAt);
   if (reached(8)) {
     expect(drawing).toContain("draw");
     expect(logoWhileShown).toBe("0");
@@ -258,8 +265,8 @@ test("S27 at 1.3 s the logo flies into the header logo while the page clears", {
     expect(flight.names).toBe("fade / fly / settle");
     expect(flight.offset).toBeGreaterThanOrEqual(0);
     expect(flight.offset).toBeLessThanOrEqual(4);
-    expect(exitAt).toBeGreaterThanOrEqual(1290);
-    expect(exitAt).toBeLessThan(1600);
+    expect(exitAt).toBeGreaterThanOrEqual(2900);
+    expect(exitAt).toBeLessThan(3500);
   }
 });
 
@@ -289,7 +296,8 @@ test("S27 skip ends it at once", { tag: "@cp8" }, async ({ page, context }) => {
   }
 });
 
-test("S27 first paint is no later with the splash", { tag: "@cp8" }, async ({ page, context }) => {
+test("S27 first paint is no later with the splash", { tag: ["@cp8", "@media"] }, async ({ page, context }) => {
+  test.skip(!MEDIA, ONLY_ON_REQUEST);
   const fcp = async () => {
     await page.goto("/", { waitUntil: "load" });
     return page.evaluate(
@@ -338,7 +346,7 @@ async function recordFirstOpen(browser: Browser, name: string, cpuRate: number, 
   });
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 10, everyNthFrame: 1 });
   await page.goto("/", { waitUntil: "commit" });
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(4500);
   await cdp.send("Page.stopScreencast").catch(() => {});
   const video = page.video();
   await context.close();
@@ -350,17 +358,19 @@ async function recordFirstOpen(browser: Browser, name: string, cpuRate: number, 
   return { frames: stamps.length, maxGap: Math.round(Math.max(0, ...gaps)), gapAt };
 }
 
-test("S27 the first open on a phone, at normal speed and with the CPU slowed 4x", { tag: "@cp8" }, async ({ browser }) => {
+test("S27 the first open on a phone, at normal speed and with the CPU slowed 4x", { tag: ["@cp8", "@media"] }, async ({ browser }) => {
+  test.skip(!MEDIA, ONLY_ON_REQUEST);
   const normal = await recordFirstOpen(browser, "splash-phone", 1);
   const slow = await recordFirstOpen(browser, "splash-phone-cpu4", 4);
   // Control: the same load without the splash, to tell its pauses from the page's own.
   const control = await recordFirstOpen(browser, "no-splash-phone-cpu4", 4, true);
-  record("S27", "phone, first open: screen frames in 3 s / longest gap (ms) at (ms after first frame)", `${normal.frames} / ${normal.maxGap} at ${normal.gapAt}`);
-  record("S27", "phone, CPU 4x slower: screen frames in 3 s / longest gap (ms) at (ms after first frame)", `${slow.frames} / ${slow.maxGap} at ${slow.gapAt}`);
-  record("S27", "phone, CPU 4x slower, no splash: screen frames in 3 s / longest gap (ms) at (ms after first frame)", `${control.frames} / ${control.maxGap} at ${control.gapAt}`);
+  record("S27", "phone, first open: screen frames in 4.5 s / longest gap (ms) at (ms after first frame)", `${normal.frames} / ${normal.maxGap} at ${normal.gapAt}`);
+  record("S27", "phone, CPU 4x slower: screen frames in 4.5 s / longest gap (ms) at (ms after first frame)", `${slow.frames} / ${slow.maxGap} at ${slow.gapAt}`);
+  record("S27", "phone, CPU 4x slower, no splash: screen frames in 4.5 s / longest gap (ms) at (ms after first frame)", `${control.frames} / ${control.maxGap} at ${control.gapAt}`);
 });
 
-test("S27 filmstrip of the splash, frame by frame", { tag: "@cp8" }, async ({ browser }) => {
+test("S27 filmstrip of the splash, frame by frame", { tag: ["@cp8", "@media"] }, async ({ browser }) => {
+  test.skip(!MEDIA, ONLY_ON_REQUEST);
   // No JavaScript, so the splash waits for the cap and each frame can be frozen by hand.
   const context = await browser.newContext({
     baseURL: BASE_URL,
@@ -384,7 +394,7 @@ test("S27 filmstrip of the splash, frame by frame", { tag: "@cp8" }, async ({ br
           animation.currentTime = at;
         }
       }, ms);
-    for (const ms of [100, 250, 450, 1200]) {
+    for (const ms of [300, 900, 1500, 2700]) {
       await freeze(ms);
       await page.screenshot({ path: path.join(SHOTS, `${LABEL}-film-show-${ms}.png`) });
     }
@@ -406,4 +416,22 @@ test("S27 filmstrip of the splash, frame by frame", { tag: "@cp8" }, async ({ br
   }
   await context.close();
   if (reached(8)) expect(present).toBe(true);
+});
+
+test("S27 a slow first load still shows the whole splash, then flies it to the header", { tag: "@cp8" }, async ({ page, context }) => {
+  await watchSplash(context);
+  // A first visit downloads the app's code; slow it down so the page is interactive late.
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 12_000 });
+  const state = await splashState(page);
+  const paint = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? -1);
+  const shownFor = Math.round((state.exitAt > 0 ? state.exitAt : state.goneAt) - paint);
+  record("S27", "slow first load: splash shown / flew to the header / shown for (ms after first paint)", `${state.seen} / ${state.exitAt > 0} / ${shownFor}`);
+  expect(state.seen).toBe(1);
+  expect(state.exitAt).toBeGreaterThan(0);
+  expect(shownFor).toBeGreaterThanOrEqual(2900);
 });

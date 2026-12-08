@@ -5,9 +5,18 @@ import { useT } from "@/lib/useT";
 import { SPLASH_SUB, SPLASH_WORD } from "./splashMarks";
 import styles from "./Splash.module.css";
 
-/** Matches the CSS: when the exit starts (the drawing and sheen are done by then) and how long it lasts. */
-const CAP_MS = 1300;
-const EXIT_MS = 850;
+/** How long the splash stays, counted from when it first painted (owner's choice 2026-12-08). */
+const SHOW_MS = 3000;
+/** Matches the CSS: when the splash leaves without JavaScript, and how long that fade lasts. */
+const FALLBACK_MS = 5000;
+const FALLBACK_FADE_MS = 700;
+const EXIT_MS = 900;
+
+/** Milliseconds since the splash painted, read from its own CSS animation clock (0 if unavailable). */
+function paintedFor(root: HTMLElement | null): number {
+  const time = root?.firstElementChild?.getAnimations?.()[0]?.currentTime;
+  return typeof time === "number" ? time : 0;
+}
 
 const subscribeNever = () => () => {};
 const wordMask = `url("data:image/svg+xml,${encodeURIComponent(
@@ -37,6 +46,7 @@ export function Splash() {
   const [phase, setPhase] = useState<Phase>(() => (hydrating ? "show" : "gone"));
   const [flight, setFlight] = useState<CSSProperties>({});
   const logoRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const showing = phase === "show";
 
   const leave = useCallback(() => {
@@ -46,14 +56,14 @@ export function Splash() {
 
   useEffect(() => {
     if (!showing) return;
-    const now = performance.now();
-    if (now < CAP_MS) {
-      // performance.now() counts from navigation, before the CSS clock starts, so this runs first.
-      const timer = setTimeout(leave, CAP_MS - now);
+    // Timed from the paint, not from navigation: a slow first load hydrates late but still shows it in full.
+    const elapsed = paintedFor(rootRef.current);
+    if (elapsed < FALLBACK_MS) {
+      const timer = setTimeout(leave, Math.max(0, SHOW_MS - elapsed));
       return () => clearTimeout(timer);
     }
-    // The CSS cap is already running the exit; switching it now would restart it.
-    const timer = setTimeout(() => setPhase("gone"), CAP_MS + EXIT_MS - now);
+    // The CSS fallback is already fading it; switching now would restart that fade.
+    const timer = setTimeout(() => setPhase("gone"), Math.max(0, FALLBACK_MS + FALLBACK_FADE_MS - elapsed));
     return () => clearTimeout(timer);
   }, [showing, leave]);
 
@@ -66,7 +76,7 @@ export function Splash() {
   if (phase === "gone") return null;
   return (
     <>
-      <div className={styles.root} data-splash={phase} style={flight} aria-hidden>
+      <div ref={rootRef} className={styles.root} data-splash={phase} style={flight} aria-hidden>
         <div className={styles.veil} />
         <div ref={logoRef} className={styles.logo}>
           <svg className={styles.thread} viewBox="0 0 240 90">

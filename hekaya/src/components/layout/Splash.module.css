@@ -27,8 +27,8 @@
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   background: rgba(250, 238, 228, 0.45);
-  /* Leaves at 1.3 s even when JavaScript never runs (Splash.tsx CAP_MS). */
-  animation: fade 0.7s cubic-bezier(0.4, 0, 0.2, 1) 1.3s forwards;
+  /* Without JavaScript it still leaves, at 5 s (Splash.tsx FALLBACK_MS); with it, Splash.tsx starts the exit at 3 s. */
+  animation: fade 0.7s cubic-bezier(0.4, 0, 0.2, 1) 5s forwards;
 }
 
 .logo {
@@ -37,7 +37,8 @@
   justify-items: center;
   gap: 4px;
   transform-origin: center;
-  animation: fade 0.4s ease-in 1.3s forwards;
+  /* A slow push-in across the 3 s, ending at its own size exactly when the flight starts. */
+  animation: drift 3s var(--ease-out) both, fade 0.4s ease-in 5s forwards;
 }
 
 .thread {
@@ -56,7 +57,7 @@
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw 0.42s var(--ease-in-out) both;
+  animation: draw 1.1s var(--ease-in-out) 0.1s both;
 }
 .gem {
   fill: url(#splash-rose);
@@ -64,20 +65,20 @@
   stroke-width: 0.6;
   transform-box: fill-box;
   transform-origin: center;
-  animation: gem 0.26s var(--ease-out) 0.28s both;
+  animation: gem 0.5s var(--ease-out) 0.95s both;
 }
 .star {
   fill: var(--s2);
   transform-box: fill-box;
   transform-origin: center;
-  animation: twinkle 0.5s var(--ease-out) 0.34s both;
+  animation: twinkle 0.65s var(--ease-out) 1.15s both;
 }
 
 .word {
   display: grid;
   gap: 3px;
   justify-items: center;
-  animation: word 0.3s var(--ease-out) 0.14s both;
+  animation: word 0.6s var(--ease-out) 0.15s both;
 }
 .wordmark {
   font-size: 46px;
@@ -88,7 +89,7 @@
   -webkit-mask-size: 100% 100%;
   mask-repeat: no-repeat;
   -webkit-mask-repeat: no-repeat;
-  animation: sheen 1.1s var(--ease-in-out) 0.2s both;
+  animation: sheen 1.4s var(--ease-in-out) 1.3s both;
 }
 .sub {
   display: flex;
@@ -122,15 +123,16 @@
 }
 
 /* The header logo waits until the flying mark reaches it; the hold covers the no-JavaScript exit too. */
-.root ~ header [data-site-logo] { animation: hold 2s step-end; }
+.root ~ header [data-site-logo] { animation: hold 5.7s step-end; }
 /* A new name, not a new duration: only a name change restarts a running animation. */
-.root[data-splash="exit"] ~ header [data-site-logo] { animation: land 0.7s step-end; }
+.root[data-splash="exit"] ~ header [data-site-logo] { animation: land 0.68s step-end; }
 
-.root[data-splash="exit"] .veil { animation: fade 0.7s cubic-bezier(0.4, 0, 0.2, 1) 0.15s forwards; }
-.root[data-splash="exit"] .logo { animation: fly 0.75s var(--ease-in-out) forwards; }
-.root[data-splash="exit"] ~ main { animation: settle 0.7s var(--ease-out) both; }
+.root[data-splash="exit"] .veil { animation: fade 0.75s var(--ease-out) 0.1s forwards; }
+.root[data-splash="exit"] .logo { animation: fly 0.8s var(--ease-in-out) forwards; }
+.root[data-splash="exit"] ~ main { animation: settle 0.8s var(--ease-out) both; }
 
 @keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes drift { from { transform: scale(0.965); } to { transform: none; } }
 @keyframes gem { from { opacity: 0; transform: scale(0.55); } to { opacity: 1; transform: scale(1); } }
 @keyframes twinkle {
   0% { opacity: 0; transform: scale(0.3) rotate(-30deg); }
@@ -162,7 +164,7 @@
   .line { stroke-dashoffset: 0; }
   /* !important: globals.css cuts every animation to 0.001ms under reduced motion. */
   .veil,
-  .logo { animation: fade 0.2s linear 1.3s forwards; animation-duration: 0.2s !important; }
+  .logo { animation: fade 0.2s linear 5s forwards; animation-duration: 0.2s !important; }
   .root[data-splash="exit"] .veil,
   .root[data-splash="exit"] .logo { animation: fade 0.2s linear forwards; animation-duration: 0.2s !important; }
 }
