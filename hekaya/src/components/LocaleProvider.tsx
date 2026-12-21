@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 import type { Locale } from "@/types";
+import { LOCALE_COOKIE } from "@/lib/locale";
 
-const COOKIE_NAME = "mashaer-locale";
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 export type LocaleValue = {
@@ -35,7 +35,7 @@ export function LocaleProvider({
 
   const setLocale = useCallback((next: Locale) => {
     // The cookie is what the next server render reads.
-    document.cookie = `${COOKIE_NAME}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
+    document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
     // <html> came from the server and survives until a full reload.
     document.documentElement.lang = next;
     document.documentElement.dir = next === "ar" ? "rtl" : "ltr";

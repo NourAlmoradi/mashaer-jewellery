@@ -157,7 +157,7 @@ const nextConfig: NextConfig = {
 export default withNextIntl(nextConfig);
 ```
 
-> **Note:** In the current implementation, bilingual routing is **not** done with `next-intl` middleware. The app runs on **Next.js 15.5.15** with a single set of routes; the active locale lives in a Zustand store (`mashaer-locale`, default `ar`) + cookie, and `<html lang/dir>` is updated client-side via `useT()`. There is no `proxy.ts` / `middleware.ts` and no `[locale]` segment. Do NOT add an `i18n` block to `next.config`.
+> **Note:** In the current implementation, bilingual routing is **not** done with `next-intl` middleware. The app runs on **Next.js 15.5.15** with a single set of routes; the active locale lives in a Zustand store (`mashaer-locale`, default `en`) + cookie, and `<html lang/dir>` is updated client-side via `useT()`. There is no `proxy.ts` / `middleware.ts` and no `[locale]` segment. Do NOT add an `i18n` block to `next.config`.
 
 ---
 

@@ -5,13 +5,8 @@ import Link from "next/link";
 import { useT } from "@/lib/useT";
 
 /**
- * Route error boundary.
- *
- * Two fixes (M1):
- *  - Localised via useT() — it was hardcoded English on an Arabic-default site.
- *  - The buttons carry the `btn` base class. `btn-gold` / `btn-outline` set only
- *    colours; `.btn` supplies the layout, so without it these rendered as
- *    unpadded square gold text.
+ * Route error boundary, localised via useT().
+ * The buttons need the `btn` base class; `btn-gold` / `btn-outline` set only colours.
  */
 export default function GlobalError({
   error,

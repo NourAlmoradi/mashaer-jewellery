@@ -3,7 +3,7 @@
 > **Children's Jewellery with Dynamic QR Memory Codes**  
 > _"Some Feelings Deserve Eternity" / "بعض المشاعر تستحق الخلود"_
 
-A bilingual (Arabic-default, English-secondary), mobile-first, premium jewellery e-commerce experience for the UAE market — featuring a one-of-a-kind **QR Memory keepsake** system embedded into every piece.
+A bilingual (English-default, Arabic-secondary), mobile-first, premium jewellery e-commerce experience for the UAE market — featuring a one-of-a-kind **QR Memory keepsake** system embedded into every piece.
 
 This repository contains:
 
@@ -21,7 +21,7 @@ npm run dev          # → http://localhost:3000
 npm run build        # production build
 ```
 
-> Default language is **Arabic (RTL)**. Toggle to English from the header.
+> Default language is **English (LTR)**. Switch to Arabic from the menu; the choice is kept in the `mashaer-locale` cookie.
 
 ---
 
@@ -70,7 +70,7 @@ The current build is a **frontend-only walkthrough** — backend / authenticatio
 ### i18n
 
 - Single set of routes (no `[locale]` folder)
-- Locale lives in a Zustand store (`mashaer-locale`), default `ar`
+- Locale lives in `LocaleProvider` (`mashaer-locale` cookie), default `en` (`src/lib/locale.ts`)
 - `<html dir>` is updated client-side via the `useT` hook
 - Bilingual translations centralised in [`hekaya/src/lib/i18n.ts`](./hekaya/src/lib/i18n.ts)
 

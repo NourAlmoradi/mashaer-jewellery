@@ -10,7 +10,8 @@ import { SPLASH_OFF_COOKIE, entersFromOutside } from "@/lib/splash";
 import "./globals.css";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { Providers } from "@/components/Providers";
-import type { Locale } from "@/types";
+import { LOCALE_COOKIE, localeFromCookie } from "@/lib/locale";
+import { brandProfileUrls } from "@/lib/brandProfiles";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -69,8 +70,8 @@ export const metadata: Metadata = {
     type: "website",
     url: SITE_URL,
     siteName: "مجوهرات مشاعر",
-    locale: "ar_AE",
-    alternateLocale: "en_AE",
+    locale: "en_AE",
+    alternateLocale: "ar_AE",
     images: [
       {
         url: "/logo.jpeg",
@@ -118,9 +119,12 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const cookieStore = await cookies();
-  const cookieLocale = cookieStore.get("mashaer-locale")?.value;
-  const locale: Locale = cookieLocale === "en" ? "en" : "ar";
+  const [cookieStore, sameAs] = await Promise.all([
+    cookies(),
+    // Structured data is optional: a failed read leaves the page without `sameAs`.
+    brandProfileUrls().catch(() => []),
+  ]);
+  const locale = localeFromCookie(cookieStore.get(LOCALE_COOKIE)?.value);
   const dir = locale === "ar" ? "rtl" : "ltr";
   const showSplash = !cookieStore.has(SPLASH_OFF_COOKIE) && entersFromOutside(await headers());
 
@@ -135,7 +139,10 @@ export default async function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify([organizationJsonLd, websiteJsonLd]),
+            __html: JSON.stringify([
+              sameAs.length ? { ...organizationJsonLd, sameAs } : organizationJsonLd,
+              websiteJsonLd,
+            ]).replace(/</g, "\\u003c"),
           }}
         />
         <Providers initialLocale={locale}>

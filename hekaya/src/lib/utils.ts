@@ -150,3 +150,12 @@ export function whatsappUrl(phone?: string, message?: string): string | null {
   const base = `https://wa.me/${digits}`;
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
+
+/** Profile URL from an Admin → Settings handle ("@name", "/name" or "name"), or null when blank. */
+function profileUrl(site: string, handle?: string): string | null {
+  const name = (handle ?? "").replace(/^[@/]+/, "").trim();
+  return name ? `https://${site}/${name}` : null;
+}
+
+export const instagramUrl = (handle?: string) => profileUrl("instagram.com", handle);
+export const facebookUrl = (handle?: string) => profileUrl("facebook.com", handle);

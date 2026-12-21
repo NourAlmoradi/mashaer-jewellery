@@ -517,7 +517,7 @@ erDiagram
 | ------------------ | --------------------------------------------------------------------- |
 | Target market      | UAE only                                                              |
 | Currency           | AED only                                                              |
-| Languages          | Arabic (default) + English                                            |
+| Languages          | English (default) + Arabic                                            |
 | Payment            | Stripe + PayPal — Apple Pay, Mastercard, PayPal (online only, no COD) |
 | QR per             | Customer chooses: per order or per piece                              |
 | Memory content     | 3 photos + title + message                                            |

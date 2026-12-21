@@ -92,7 +92,7 @@ hekaya/src/
 | Store           | localStorage key         | Notes                                                                                                                                                                 |
 | --------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cart`          | `mashaer-cart`           | Cart items + per-order/per-piece QR choice + drawer open state                                                                                                        |
-| `locale`        | `mashaer-locale`         | Current `Locale` (`ar` default), syncs to a cookie for SSR-friendly fallback                                                                                          |
+| `locale`        | `mashaer-locale`         | Current `Locale` (`en` default), syncs to a cookie for SSR-friendly fallback                                                                                          |
 | `data`          | `mashaer-data`           | Orders (capped at 30), memories (by token), collections, product overrides/customs/hidden ids. **safeStorage** evicts memory photos on quota errors and retries once. |
 | `adminSettings` | `mashaer-admin-settings` | Store info, QR colour/limits, per-emirate shipping rates, notification toggles                                                                                        |
 | `wishlist`      | `mashaer-wishlist`       | Persisted `ids: string[]` with `toggle / has / clear`                                                                                                                 |

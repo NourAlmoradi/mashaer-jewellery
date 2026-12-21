@@ -5,7 +5,7 @@ import { BASE_URL, LABEL, reached } from "./support/env";
 import { record } from "./support/record";
 import { signInCookie } from "./support/app";
 import { TOKENS, USERS, reset } from "./support/seed";
-import { FIRST_VISIT, SPLASH_OFF } from "./support/splash";
+import { FIRST_VISIT, SPLASH_COOKIE } from "./support/splash";
 
 // S27: the logo splash on every entry from outside the site.
 
@@ -104,7 +104,7 @@ test("S27 moving inside the site, reloading or being redirected by it never show
 
 test("S27 the off cookie keeps it away", { tag: "@cp8" }, async ({ page, context }) => {
   await watchSplash(context);
-  await context.addCookies(SPLASH_OFF.cookies);
+  await context.addCookies([SPLASH_COOKIE]);
   const seen = await typed(page, "/");
   record("S27", "with the off cookie: splash shown", seen);
   expect(seen).toBe(0);
@@ -315,9 +315,9 @@ test("S27 first paint is no later with the splash", { tag: ["@cp8", "@media"] },
   const withSplash: number[] = [];
   const without: number[] = [];
   for (let round = 0; round < 10; round++) {
-    await context.clearCookies({ name: SPLASH_OFF.cookies[0].name });
+    await context.clearCookies({ name: SPLASH_COOKIE.name });
     withSplash.push(await fcp());
-    await context.addCookies(SPLASH_OFF.cookies);
+    await context.addCookies([SPLASH_COOKIE]);
     without.push(await fcp());
   }
   const median = (xs: number[]) => Math.round([...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]);
@@ -332,7 +332,7 @@ async function recordFirstOpen(browser: Browser, name: string, cpuRate: number, 
   const context = await browser.newContext({
     baseURL: BASE_URL,
     locale: "ar-AE",
-    storageState: off ? SPLASH_OFF : FIRST_VISIT,
+    storageState: off ? { cookies: [SPLASH_COOKIE], origins: [] } : FIRST_VISIT,
     viewport: { width: 390, height: 844 },
     recordVideo: { dir: SHOTS, size: { width: 390, height: 844 } },
   });

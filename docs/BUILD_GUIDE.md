@@ -239,7 +239,7 @@ hekaya/
 └── tsconfig.json               ✅
 ```
 
-> ⚠️ **Key difference from original plan:** there is no `proxy.ts` / `middleware.ts` and no `[locale]` route segment. Locale is held in a Zustand store (`mashaer-locale`, default `ar`), persisted to a cookie, and `<html lang/dir>` is updated by `useT()`/`Providers.tsx` on the client.
+> ⚠️ **Key difference from original plan:** there is no `proxy.ts` / `middleware.ts` and no `[locale]` route segment. Locale is held in a Zustand store (`mashaer-locale`, default `en`), persisted to a cookie, and `<html lang/dir>` is updated by `useT()`/`Providers.tsx` on the client.
 
 ### How to run the dev server
 

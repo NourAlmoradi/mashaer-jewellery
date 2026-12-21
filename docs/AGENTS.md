@@ -15,7 +15,7 @@
 
 ## Things that look missing but are intentional
 
-- **No `middleware.ts` / `proxy.ts`.** Locale is held in a Zustand store (`mashaer-locale`, default `ar`) + cookie. `<html lang/dir>` is updated client-side by `useT()`. Do **not** add a `[locale]` segment unless explicitly asked.
+- **No `middleware.ts` / `proxy.ts`.** Locale is held in a Zustand store (`mashaer-locale`, default `en`) + cookie. `<html lang/dir>` is updated client-side by `useT()`. Do **not** add a `[locale]` segment unless explicitly asked.
 - **No real auth.** `/account` and `/admin` are gated by a localStorage flag (`mashaer-mock-user`). Treat all admin pages as open-by-design in MVP.
 - **No real payment.** Checkout step 3 shows Card / Apple Pay / PayPal as visual choices. `placeOrder()` mints a local order after a 1.1s `setTimeout`. Do not point real customers at this.
 - **No backend / database.** All persistence is `localStorage` via Zustand `persist`. There is a `safeStorage` wrapper in `data.store.ts` that drops memory photos on `QuotaExceededError` and retries.

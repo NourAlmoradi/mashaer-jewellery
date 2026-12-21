@@ -49,7 +49,7 @@ This is the Next.js app for **MASHAER JEWELLERY** (see the repo root [`README.md
 - Zustand 5 with `persist` (cart / locale / data / adminSettings / **wishlist**) — quota-safe `localStorage` wrapper drops memory photos on overflow
 - Framer Motion 12 · lucide-react · `qrcode` · `recharts` · `sonner`
 - `react-hook-form` + `zod` available for forms (planned for Phase 2)
-- Bilingual via `src/lib/i18n.ts` + `useT()` (default locale `ar`, full RTL)
+- Bilingual via `src/lib/i18n.ts` + `useT()` (default locale `en`; Arabic is full RTL)
 
 ### Key files added / updated in the latest iteration
 

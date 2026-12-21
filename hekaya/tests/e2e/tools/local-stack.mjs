@@ -1,10 +1,12 @@
 // Reads the URL and keys of the local Supabase stack started with `npx supabase start`.
 // Run directly, it prints them as JSON.
 import { execSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const HEKAYA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+// The path as Windows spells it: a build that mixes "c:" and "C:" bundles Next twice and no page works.
+export const HEKAYA_DIR = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."));
 
 /** Throws unless the stack is running on this machine, so a hosted project can never be used by mistake. */
 export function readLocalStack() {
