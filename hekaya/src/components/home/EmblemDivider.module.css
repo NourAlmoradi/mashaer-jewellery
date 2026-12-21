@@ -39,7 +39,7 @@
 
 /* Matches the QR section, whose padding also changes here. */
 @media (max-width: 900px) and (orientation: portrait) {
-  .divider { --emblem: 138px; height: 184px; }
+  .divider { --emblem: clamp(108px, 28vw, 138px); height: calc(var(--emblem) + 46px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
