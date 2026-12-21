@@ -1,8 +1,8 @@
 /* The two halves must keep the backgrounds of the sections they join: .invite above, .memory below. */
 .divider {
-  --emblem: 170px;
+  --emblem: 146px;
   position: relative;
-  height: 250px;
+  height: calc(var(--emblem) + 76px);
   overflow: hidden;
   direction: ltr;
   background: linear-gradient(#f3eee5 50%, #fbf9f5 50%);
@@ -39,7 +39,7 @@
 
 /* Matches the QR section, whose padding also changes here. */
 @media (max-width: 900px) and (orientation: portrait) {
-  .divider { --emblem: clamp(108px, 28vw, 138px); height: calc(var(--emblem) + 46px); }
+  .divider { --emblem: clamp(108px, 28vw, 120px); height: calc(var(--emblem) + 46px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
