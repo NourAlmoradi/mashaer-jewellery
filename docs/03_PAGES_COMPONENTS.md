@@ -115,6 +115,7 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 | Component      | File               | Description                                                                                                             |
 | -------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `HomeSections` | `HomeSections.tsx` | One file composing all homepage sections: hero, trust strip, collections, featured, QR banner, story, testimonials, CTA |
+| `EmblemDivider` | `EmblemDivider.tsx` | Seam between the bespoke invite and the QR banner: gold dust runs along the line and draws the emblem, each time the visitor scrolls down to it. Stroke paths and timing live in `emblemTimeline.ts`; the canvas code (`emblemDust.ts`) and `public/brand/` images load only when the seam is near. Still image under reduced motion |
 
 ### Products (`components/products/`)
 

@@ -1,0 +1,69 @@
+/* The two halves must keep the backgrounds of the sections they join: .invite above, .memory below. */
+.divider {
+  --emblem: 170px;
+  position: relative;
+  height: 250px;
+  overflow: hidden;
+  direction: ltr;
+  background: linear-gradient(#f3eee5 50%, #fbf9f5 50%);
+}
+
+.line {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(50% - var(--emblem) * .52);
+  height: 1px;
+  background: linear-gradient(90deg, #c4a67400, #c4a674 35%);
+}
+.line + .line { left: auto; right: 0; background: linear-gradient(270deg, #c4a67400, #c4a674 35%); }
+
+.emblem {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: var(--emblem);
+  transform: translate(-50%, -50%);
+  overflow: visible;
+}
+.glint { opacity: 0; }
+/* A soft band of light, cut to the emblem's shape by the mask set inline. */
+.sheen {
+  aspect-ratio: 53 / 64;
+  background: linear-gradient(105deg, #fff6d800 43%, #fff6d8d9 50%, #fff6d800 57%) 100% 0 / 300% 100% no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.dust { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Matches the QR section, whose padding also changes here. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .divider { --emblem: 138px; height: 184px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .divider[data-phase="waiting"] .line { transform: scaleX(0); }
+  .divider[data-phase="playing"] .line { animation: grow 1.3s cubic-bezier(.4, 0, .3, 1) both; transform-origin: left; }
+  .divider[data-phase="playing"] .line + .line { transform-origin: right; }
+  .divider[data-phase="playing"] .gem {
+    animation: set .8s var(--drawn) cubic-bezier(.3, 1.6, .5, 1) both, beat 5s calc(var(--drawn) + 1.8s) ease-in-out infinite;
+  }
+  .divider[data-phase="playing"] .star {
+    animation: arrive 1.1s calc(var(--drawn) + .25s) cubic-bezier(.2, 1.2, .4, 1) both, twinkle 5s calc(var(--drawn) + 2.3s) ease-in-out infinite;
+  }
+  .divider[data-phase="playing"] .glint {
+    animation: glint 5s calc(var(--drawn) + .4s) ease-in-out infinite;
+    transform-origin: 18px -19px;
+  }
+  .divider[data-phase="playing"] .sheen { animation: sheen 6s calc(var(--drawn) + 1s) ease-in-out infinite; }
+  .divider[data-offscreen] * { animation-play-state: paused !important; }
+}
+
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes set { from { opacity: 0; transform: scale(0) rotate(-50deg); } }
+@keyframes arrive { from { opacity: 0; transform: scale(0) rotate(-180deg); } }
+@keyframes beat { 0%, 50%, 100% { transform: scale(1); } 60% { transform: scale(1.14); } 70% { transform: scale(1); } 78% { transform: scale(1.08); } }
+@keyframes twinkle { 0%, 50%, 100% { transform: scale(1); } 62% { transform: scale(1.28) rotate(45deg); } 76% { transform: scale(1) rotate(90deg); } }
+@keyframes sheen { 0% { background-position: 100% 0; } 35%, 100% { background-position: 0 0; } }
+@keyframes glint { 0%, 100% { opacity: 0; transform: scale(0); } 12% { opacity: 1; transform: scale(1) rotate(45deg); } 26% { opacity: 0; transform: scale(0) rotate(90deg); } }

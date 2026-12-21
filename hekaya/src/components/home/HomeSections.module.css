@@ -181,7 +181,7 @@
 .products :global(.product-card-img) { border-radius: 0; box-shadow: none; }
 .products :global(.product-card) h3 { font-family: inherit; font-size: 15px; font-weight: 500; }
 
-.memory { background: #fbf9f5; padding-block: 90px; }
+.memory { background: #fbf9f5; padding-block: 12px 90px; }
 .memoryInner { width: min(100% - 80px, 1200px); margin-inline: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 70px; }
 .memoryVisual { width: 100%; min-width: 0; position: relative; aspect-ratio: 1 / 1.1; overflow: hidden; display: grid; place-items: center; background: #d5ba9b; }
 .memoryVisual > img { object-fit: cover; }
@@ -331,8 +331,8 @@
   .trustItem h2 { font-size: 13px; }
   .trustItem p { font-size: 12px; max-width: 170px; }
   .catalogSection,
-  .featuredSection,
-  .memory { padding-block: 54px; }
+  .featuredSection { padding-block: 54px; }
+  .memory { padding-block: 8px 54px; }
   .sectionHeader { margin-bottom: 28px; gap: 20px; flex-wrap: wrap; }
   .title { font-size: clamp(30px, 8vw, 38px); margin-top: 12px; }
   :global([dir="rtl"]) .title { font-size: clamp(29px, 7.5vw, 34px); }

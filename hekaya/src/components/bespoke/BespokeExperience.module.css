@@ -139,22 +139,14 @@
 .faq details > p { padding-bottom: 20px; font-size: 14px; line-height: 2; color: var(--bespoke-muted); }
 .faq summary::-webkit-details-marker, .summary summary::-webkit-details-marker { display: none; }
 .primary:focus-visible, .textLink:focus-visible, .back:focus-visible, .guidance:focus-visible, .steps button:focus-visible, .summary button:focus-visible, .faq summary:focus-visible, .summary summary:focus-visible { outline: 2px solid #80633d; outline-offset: 4px; }
-.invite { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; max-width: 1200px; margin: 30px auto 0; overflow: hidden; background: #f3eee5; box-shadow: 0 50px 60px -52px #3d281573; }
+/* A full-width band: the seam drawn by EmblemDivider runs along its lower edge. */
+.invite { display: grid; grid-template-columns: 1fr 1fr; padding: 24px max(40px, (100% - 1200px) / 2) 12px; background: #f3eee5; }
 .inviteImage { position: relative; min-height: 440px; }
 .inviteImage img { object-fit: cover; }
 .inviteCopy { align-self: center; padding: 50px clamp(25px, 5vw, 70px); }
 .inviteCopy h2 { margin-block: 19px 15px; font-family: var(--font-display); font-size: 48px; font-weight: 400; line-height: 1.3; }
 .inviteCopy h2 em { font-style: normal; color: #886b3e; }
 .inviteCopy > p:not(.eyebrow):not(.privacy) { max-width: 340px; margin-bottom: 25px; font-size: 14px; line-height: 2; color: #6d6358; }
-/* Gift wrap between the invite card and the QR section: the paper starts behind the card, the ribbon and seal sit on its edge. */
-.bridge { --overlap: 190px; --drop: 32px; --seal: 70px; --rosette: 210px; position: relative; height: 310px; margin-block: calc(var(--overlap) * -1) -74px; overflow: hidden; overflow: clip; background: radial-gradient(ellipse 50% 62% at 50% var(--overlap), #fffaf1e0, #fffaf100 70%), linear-gradient(#ebe1cf00, #ebe1cf 62%, #f3ecdf 80%, #fbf9f5); }
-.bridgeGrain { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(#000 55%, #0000); mask-image: linear-gradient(#000 55%, #0000); }
-.bridgeRibbon { position: absolute; z-index: 3; inset-inline: 0; top: var(--overlap); height: 12px; margin-top: -6px; overflow: hidden; background: repeating-linear-gradient(90deg, #fff6dc1f 0 1px, #fff6dc00 1px 3px), linear-gradient(#8f6a2e, #d4b67b 20%, #f4e4b7 44%, #e3c78e 58%, #b28947 82%, #8a652b); box-shadow: inset 0 1px 0 #fff3cf8c, inset 0 -1px 0 #5c3f1773, 0 4px 9px -4px #4a2f1273; }
-.bridgeRosette { position: absolute; z-index: 4; left: 50%; top: calc(var(--overlap) + var(--drop)); width: var(--rosette); height: var(--rosette); margin: calc(var(--rosette) / -2) 0 0 calc(var(--rosette) / -2); filter: drop-shadow(0 6px 10px #4a2f1229); }
-.bridgeRosette path, .bridgeRosette circle { fill: #fffaf1a6; stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.bridgeSeal { position: absolute; z-index: 5; left: 50%; top: calc(var(--overlap) + var(--drop)); display: grid; place-items: center; width: var(--seal); height: var(--seal); margin: calc(var(--seal) / -2) 0 0 calc(var(--seal) / -2); border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 30% 24%, #fffbea, #fff4d500 38%), conic-gradient(from 200deg, #a57a39, #ecd297, #b78b48, #f4dfa8, #a57a39, #d8b472, #a57a39); box-shadow: 0 18px 30px -14px #4a2f12a6, 0 2px 4px #4a2f1240, inset 0 1px 2px #fff7de, inset 0 -3px 7px #6b4a1f80; }
-.bridgeSeal::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 1px solid #fff1cca6; box-shadow: inset 0 0 0 4px #8f672b1f, 0 0 0 1px #7d5a2659; }
-.sealMark { position: relative; font-size: calc(var(--seal) * .58); line-height: 1; color: #6b4a1f; text-shadow: 0 1px 0 #fff4d4b3, 0 -1px 0 #4a2f1224; translate: -.03em .04em; }
 :global(html[dir="rtl"]) .hero h1, :global(html[dir="rtl"]) .requestAside h2, :global(html[dir="rtl"]) .faq h2, :global(html[dir="rtl"]) .formHeading h2, :global(html[dir="rtl"]) .success h2, :global(html[dir="rtl"]) .inviteCopy h2 { font-family: var(--font-display-ar); letter-spacing: 0; line-height: 1.5; }
 :global(html[dir="rtl"]) .hero h1 em, :global(html[dir="rtl"]) .requestAside h2 em { font-style: normal; }
 :global(html[dir="rtl"]) .eyebrow { letter-spacing: 0; }
@@ -166,7 +158,7 @@
   .requestSection, .faq { gap: 36px; padding-inline: 28px; }
   .requestAside h2 { font-size: 33px; }
   .formCard { padding-inline: 26px; }
-  .invite { margin-inline: 24px; }
+  .invite { padding-inline: 24px; }
 }
 @media (max-width: 900px) {
   .requestSection { grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 736px; padding-block: 44px; }
@@ -192,9 +184,9 @@
   .journeyItem { gap: 17px; }
   .journeyNumber { width: 32px; font-size: 28px; }
   .journeyItem h2 { margin-bottom: 2px; }
-  .invite { grid-template-columns: 1fr; margin: 15px 20px 0; }
+  .invite { grid-template-columns: 1fr; padding: 20px 20px 8px; }
   .inviteImage { min-height: 300px; }
-  .inviteCopy { padding: 33px 26px 70px; }
+  .inviteCopy { padding: 32px 0 0; }
   .inviteCopy h2 { font-size: 40px; }
 }
 @media (max-width: 520px) {
@@ -248,29 +240,3 @@
   .primary, .choice > span, .summary summary svg { transition: none; }
   .spinner { animation: none; }
 }
-/* Matches the QR section, whose top padding drops to 54px here. */
-@media (max-width: 900px) and (orientation: portrait) {
-  .bridge { --overlap: 120px; --drop: 20px; --seal: 56px; --rosette: 166px; height: 220px; margin-bottom: -46px; }
-  .bridgeRibbon { height: 10px; margin-top: -5px; }
-}
-/* A gleam runs along the ribbon every few seconds and lights the seal as it passes the centre. */
-@media (prefers-reduced-motion: no-preference) {
-  .bridgeRibbon::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 220px; background: linear-gradient(100deg, #fffbec00, #fffbecd9 50%, #fffbec00); transform: translateX(-220px); animation: ribbonShimmer 7s cubic-bezier(.45, 0, .2, 1) 1.2s infinite; }
-  .bridgeSeal::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, #fffbe900 38%, #fffbe9e0 50%, #fffbe900 62%) 160% 0 / 260% 100% no-repeat; animation: sealGlint 7s linear 1.2s infinite; }
-  :global(html[dir="rtl"]) .bridgeRibbon::after { left: auto; right: 0; transform: translateX(220px); animation-name: ribbonShimmerRtl; }
-  :global(html[dir="rtl"]) .bridgeSeal::after { animation-name: sealGlintRtl; }
-}
-/* Opens with the scroll, on each element's own position so it starts only once it is on screen.
-   view() needs the band to clip rather than hide: overflow: hidden would make it the scroller. Static without support. */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .bridgeRosette { animation: rosetteBloom both cubic-bezier(.22, 1, .36, 1); animation-timeline: view(); animation-range: entry 30% cover 45%; }
-    .bridgeSeal { animation: sealStamp both cubic-bezier(.2, 1, .3, 1); animation-timeline: view(); animation-range: cover 22% cover 42%; }
-  }
-}
-@keyframes ribbonShimmer { 0% { transform: translateX(-220px); } 32%, 100% { transform: translateX(calc(100vw + 20px)); } }
-@keyframes ribbonShimmerRtl { 0% { transform: translateX(220px); } 32%, 100% { transform: translateX(calc(-100vw - 20px)); } }
-@keyframes sealGlint { 0%, 15% { background-position: 160% 0; } 27%, 100% { background-position: -60% 0; } }
-@keyframes sealGlintRtl { 0%, 15% { background-position: -60% 0; } 27%, 100% { background-position: 160% 0; } }
-@keyframes rosetteBloom { from { opacity: 0; transform: scale(.35) rotate(-70deg); } }
-@keyframes sealStamp { 0% { opacity: 0; transform: scale(1.8) rotate(-32deg); } 55% { opacity: 1; transform: scale(.93) rotate(4deg); } 100% { opacity: 1; transform: scale(1) rotate(0deg); } }

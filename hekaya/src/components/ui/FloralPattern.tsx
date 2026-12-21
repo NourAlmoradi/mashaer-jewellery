@@ -39,12 +39,10 @@ export function FloralPattern({
   className,
   color = "#c9a96e",
   opacity = 0.08,
-  stem = true,
 }: {
   className?: string;
   color?: string;
   opacity?: number;
-  stem?: boolean;
 }) {
   return (
     <svg
@@ -60,15 +58,11 @@ export function FloralPattern({
       strokeLinejoin="round"
     >
       <g opacity={opacity}>
-        {stem && (
-          <>
-            {/* Stem */}
-            <path d="M200 360 C 205 300, 195 250, 200 200" />
-            {/* Leaves on stem */}
-            <path d="M200 320 C 175 318, 160 308, 158 290 C 178 292, 195 304, 200 320 Z" />
-            <path d="M200 280 C 225 278, 240 268, 242 250 C 222 252, 205 264, 200 280 Z" />
-          </>
-        )}
+        {/* Stem */}
+        <path d="M200 360 C 205 300, 195 250, 200 200" />
+        {/* Leaves on stem */}
+        <path d="M200 320 C 175 318, 160 308, 158 290 C 178 292, 195 304, 200 320 Z" />
+        <path d="M200 280 C 225 278, 240 268, 242 250 C 222 252, 205 264, 200 280 Z" />
 
         {/* Chrysanthemum-style petals — outer ring */}
         {OUTER_PETALS.map((d, i) => (

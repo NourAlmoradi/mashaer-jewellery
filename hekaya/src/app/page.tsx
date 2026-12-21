@@ -7,7 +7,8 @@ import {
   StoryStrip,
   HomeFinalCta,
 } from "@/components/home/HomeSections";
-import { BespokeBridge, BespokeInvite } from "@/components/bespoke/BespokeInvite";
+import { EmblemDivider } from "@/components/home/EmblemDivider";
+import { BespokeInvite } from "@/components/bespoke/BespokeInvite";
 
 export default function HomePage() {
   return (
@@ -17,7 +18,7 @@ export default function HomePage() {
       <CollectionShowcase />
       <FeaturedProducts />
       <BespokeInvite />
-      <BespokeBridge />
+      <EmblemDivider />
       <QRBanner />
       <StoryStrip />
       <HomeFinalCta />
