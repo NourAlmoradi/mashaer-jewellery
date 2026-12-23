@@ -32,6 +32,8 @@ import {
 import { useProducts } from "@/lib/useProducts";
 import { useAddressesStore } from "@/stores/addresses.store";
 import type { Address } from "@/lib/supabase/addresses";
+import { createClient } from "@/lib/supabase/client";
+import { fetchOffer, offerTokenOf } from "@/lib/offers";
 import { EMIRATES, emirateKeyFrom, emirateLabel } from "@/lib/emirates";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -129,7 +131,7 @@ export default function CheckoutClient() {
   const reconcile = useCallback(
     (products: Product[]) => {
       const byId = new Map(products.map((p) => [p.id, p]));
-      const removed = removeUnavailable((id) => byId.get(id)?.isActive === true);
+      const removed = removeUnavailable((id) => offerTokenOf(id) !== null || byId.get(id)?.isActive === true);
       for (const line of removed)
         toast.warning(t("checkout_item_removed").replace("{name}", line.name[locale]));
       if (reconcilePrices((id) => byId.get(id)?.price) > 0) setPriceNotice(true);
@@ -137,12 +139,39 @@ export default function CheckoutClient() {
     [removeUnavailable, reconcilePrices, t, locale],
   );
 
+  // The same for private offers: a closed one leaves the cart, a renewed one takes its new
+  // price. False when they could not be read, and then the cart is left as it is.
+  const reconcileOffers = useCallback(async (): Promise<boolean> => {
+    const tokens = useCartStore.getState().items.flatMap((i) => offerTokenOf(i.productId) ?? []);
+    if (tokens.length === 0) return true;
+    try {
+      const supabase = createClient();
+      const offers = new Map(
+        await Promise.all(tokens.map(async (token) => [token, await fetchOffer(supabase, token)] as const)),
+      );
+      const offerOf = (id: string) => offers.get(offerTokenOf(id) ?? "");
+      // A line added while this read ran was not asked about, so it stays.
+      const removed = removeUnavailable((id) => offerOf(id) === undefined || offerOf(id)?.state === "open");
+      for (const line of removed)
+        toast.warning(t("checkout_offer_removed").replace("{name}", line.name[locale]));
+      if (reconcilePrices((id) => offerOf(id)?.price) > 0) setPriceNotice(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [removeUnavailable, reconcilePrices, t, locale]);
+
+  useEffect(() => {
+    void reconcileOffers();
+  }, [reconcileOffers]);
+
   // Only a read made during this visit may remove lines; a cached or failed one never does.
   const catalogFresh = catalogLoadedAt !== null && catalogLoadedAt >= openedAt - FRESH_MS;
   useEffect(() => {
     if (catalogFresh) reconcile(allProducts);
   }, [catalogFresh, allProducts, reconcile]);
 
+  const pieces = items.reduce((sum, i) => sum + i.qty, 0);
   const sub = subtotal;
   // Delivery is charged by emirate (admin-configured). No free-delivery threshold.
   // Until the saved rates are read, the defaults are not the shop's prices.
@@ -230,6 +259,12 @@ export default function CheckoutClient() {
     setStep((s) => (s === 3 ? s : ((s + 1) as 1 | 2 | 3)));
   };
 
+  const rereadCatalog = async (): Promise<boolean> => {
+    const read = await refreshCatalog();
+    if (read) reconcile(useCatalogStore.getState().products);
+    return read;
+  };
+
   const placeOrder = async () => {
     if (!user) {
       toast.error(
@@ -272,20 +307,19 @@ export default function CheckoutClient() {
       id = minted;
     } catch (e) {
       const msg = (e as Error)?.message ?? "";
-      // place_order rejects a stale price or a product no longer for sale with
-      // "Item price does not match the catalog": re-read, then match the cart.
-      if (/price/i.test(msg) && /catalog/i.test(msg)) {
+      // The cart no longer matches what is for sale: re-read that part, then match the cart to it.
+      const reread = /offer/i.test(msg)
+        ? reconcileOffers
+        : /price/i.test(msg) && /catalog/i.test(msg)
+          ? rereadCatalog
+          : null;
+      if (reread) {
         const before = new Map(items.map((i) => [i.productId, i.price]));
-        const read = await refreshCatalog();
+        const read = await reread();
         setPlacing(false);
-        if (!read) {
-          toast.error(t("checkout_failed"));
-          return;
-        }
-        reconcile(useCatalogStore.getState().products);
         const after = useCartStore.getState().items;
         const repriced = after.some((i) => before.get(i.productId) !== i.price);
-        if (after.length === before.size && !repriced) {
+        if (!read || (after.length === before.size && !repriced)) {
           toast.error(t("checkout_failed"));
           return;
         }
@@ -540,6 +574,7 @@ export default function CheckoutClient() {
                 <ul className="divide-y divide-gray-100">
                   {items.map((item) => {
                     const p = allProducts.find((x) => x.slug === item.slug);
+                    const photo = offerTokenOf(item.productId) ? item.image : p?.images?.[0];
                     return (
                       <li
                         key={`${item.productId}-${item.variationId ?? ""}`}
@@ -547,9 +582,9 @@ export default function CheckoutClient() {
                       >
                         {/* Thumbnail */}
                         <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea]">
-                          {p?.images?.[0] ? (
+                          {photo ? (
                             <ProductPhoto
-                              src={p.images[0]}
+                              src={photo}
                               alt={item.name[locale]}
                               sizes="64px"
                             />
@@ -598,73 +633,55 @@ export default function CheckoutClient() {
                     {locale === "ar" ? "خيار ذاكرة QR" : "QR Memory Option"}
                   </div>
                   <div className="space-y-3">
-                    <label className="flex cursor-pointer items-start gap-3">
-                      {/* Ring colour follows the selection. Both rings were
-                          hardcoded, so this one always looked selected and the
-                          per-piece one below never did (M15). */}
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2",
-                          qrChoice === "per_order"
-                            ? "border-[#b8955a]"
-                            : "border-gray-300",
-                        )}
-                      >
-                        {qrChoice === "per_order" && (
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#b8955a]" />
-                        )}
-                      </span>
-                      <input
-                        type="radio"
-                        className="sr-only"
-                        checked={qrChoice === "per_order"}
-                        onChange={() => setQrChoice("per_order")}
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-gray-800">
-                          {locale === "ar"
-                            ? "رمز QR واحد للطلب كله"
-                            : "One QR for the entire order"}
-                        </p>
-                        <p className="text-xs text-gray-400">
-                          {locale === "ar"
-                            ? "صفحة ذاكرة واحدة لكل المنتجات"
-                            : "One memory page for all items"}
-                        </p>
+                    <QrRadio
+                      name="qr"
+                      checked={qrChoice !== "none"}
+                      onSelect={() => setQrChoice("per_order")}
+                      title={t("qr_yes")}
+                      hint={t("qr_yes_hint")}
+                    />
+                    {/* One piece gets one code either way, so there is nothing to choose. */}
+                    {qrChoice !== "none" && pieces > 1 && (
+                      <div className="space-y-3 border-s border-[#e5ddd0] ps-5 ms-2.5">
+                        <QrRadio
+                          name="qr-scope"
+                          checked={qrChoice === "per_order"}
+                          onSelect={() => setQrChoice("per_order")}
+                          title={
+                            locale === "ar"
+                              ? "رمز QR واحد للطلب كله"
+                              : "One QR for the entire order"
+                          }
+                          hint={
+                            locale === "ar"
+                              ? "صفحة ذاكرة واحدة لكل المنتجات"
+                              : "One memory page for all items"
+                          }
+                        />
+                        <QrRadio
+                          name="qr-scope"
+                          checked={qrChoice === "per_piece"}
+                          onSelect={() => setQrChoice("per_piece")}
+                          title={
+                            locale === "ar"
+                              ? "رمز QR لكل قطعة"
+                              : "One QR per item"
+                          }
+                          hint={
+                            locale === "ar"
+                              ? "صفحة ذاكرة منفصلة لكل قطعة"
+                              : "Separate memory page per piece"
+                          }
+                        />
                       </div>
-                    </label>
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2",
-                          qrChoice === "per_piece"
-                            ? "border-[#b8955a]"
-                            : "border-gray-300",
-                        )}
-                      >
-                        {qrChoice === "per_piece" && (
-                          <span className="h-2.5 w-2.5 rounded-full bg-[#b8955a]" />
-                        )}
-                      </span>
-                      <input
-                        type="radio"
-                        className="sr-only"
-                        checked={qrChoice === "per_piece"}
-                        onChange={() => setQrChoice("per_piece")}
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-gray-800">
-                          {locale === "ar"
-                            ? "رمز QR لكل قطعة"
-                            : "One QR per item"}
-                        </p>
-                        <p className="text-xs text-gray-400">
-                          {locale === "ar"
-                            ? "صفحة ذاكرة منفصلة لكل قطعة"
-                            : "Separate memory page per piece"}
-                        </p>
-                      </div>
-                    </label>
+                    )}
+                    <QrRadio
+                      name="qr"
+                      checked={qrChoice === "none"}
+                      onSelect={() => setQrChoice("none")}
+                      title={t("qr_no")}
+                      hint={t("qr_no_hint")}
+                    />
                   </div>
                 </div>
               </div>
@@ -826,6 +843,44 @@ export default function CheckoutClient() {
         </div>
       </div>
     </div>
+  );
+}
+
+function QrRadio({
+  name,
+  checked,
+  onSelect,
+  title,
+  hint,
+}: {
+  name: string;
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input
+        type="radio"
+        name={name}
+        className="peer sr-only"
+        checked={checked}
+        onChange={onSelect}
+      />
+      <span
+        className={cn(
+          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-[#b8955a]/40",
+          checked ? "border-[#b8955a]" : "border-gray-300",
+        )}
+      >
+        {checked && <span className="h-2.5 w-2.5 rounded-full bg-[#b8955a]" />}
+      </span>
+      <div>
+        <p className="text-sm font-medium text-gray-800">{title}</p>
+        <p className="text-xs text-gray-400">{hint}</p>
+      </div>
+    </label>
   );
 }
 

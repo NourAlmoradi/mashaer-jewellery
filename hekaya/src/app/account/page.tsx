@@ -22,6 +22,7 @@ import { useOrdersStore } from "@/stores/orders.store";
 import { useWishlistStore } from "@/stores/wishlist.store";
 import { useCartStore } from "@/stores/cart.store";
 import { useAuth } from "@/lib/supabase/useAuth";
+import { MyOffers } from "@/components/account/MyOffers";
 import { AuthForm } from "@/components/account/AuthForm";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
@@ -370,6 +371,10 @@ function AccountPageInner() {
       </div>
 
       <div className="mt-8">
+        {/* Hidden rather than unmounted, so switching tabs does not read the offers again. */}
+        <div className={cn(tab !== "overview" && tab !== "orders" && "hidden")}>
+          <MyOffers />
+        </div>
         {tab === "overview" && (
           <div className="space-y-8">
             {/* Stat tiles */}

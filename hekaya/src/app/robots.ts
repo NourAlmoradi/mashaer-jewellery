@@ -18,6 +18,7 @@ export default function robots(): MetadataRoute.Robots {
         "/my-memories",
         "/memory",
         "/api",
+        "/bespoke/offer",
       ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,

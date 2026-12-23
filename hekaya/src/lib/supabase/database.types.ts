@@ -71,6 +71,54 @@ export type Database = {
         }
         Relationships: []
       }
+      bespoke_offers: {
+        Row: {
+          bought_at: string | null
+          change_note: string | null
+          created_at: string
+          details: string
+          expires_at: string
+          id: string
+          image: string
+          name: Json
+          order_id: string | null
+          price: number
+          request_id: string | null
+          token: string
+          user_id: string | null
+        }
+        Insert: {
+          bought_at?: string | null
+          change_note?: string | null
+          created_at?: string
+          details?: string
+          expires_at: string
+          id?: string
+          image: string
+          name: Json
+          order_id?: string | null
+          price: number
+          request_id?: string | null
+          token?: string
+          user_id?: string | null
+        }
+        Update: {
+          bought_at?: string | null
+          change_note?: string | null
+          created_at?: string
+          details?: string
+          expires_at?: string
+          id?: string
+          image?: string
+          name?: Json
+          order_id?: string | null
+          price?: number
+          request_id?: string | null
+          token?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string
@@ -539,12 +587,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_order_qr: {
+        Args: {
+          p_locale?: string
+          p_order_id: string
+          p_qr_choice: Database["public"]["Enums"]["qr_choice"]
+        }
+        Returns: undefined
+      }
       admin_allowlist: { Args: never; Returns: string[] }
+      admin_bespoke_offers: { Args: { p_request_ids: string[] }; Returns: Json }
+      admin_order_offers: { Args: { p_order_id: string }; Returns: Json }
       admin_reset_memory_pin: {
         Args: { p_pin: string; p_token: string }
         Returns: undefined
       }
       delete_collection_cascade: { Args: { p_id: string }; Returns: string[] }
+      get_bespoke_offer: { Args: { p_token: string }; Returns: Json }
       get_memory: {
         Args: { p_token: string }
         Returns: {
@@ -557,6 +616,23 @@ export type Database = {
         }[]
       }
       is_admin: { Args: never; Returns: boolean }
+      my_bespoke_offers: { Args: never; Returns: Json }
+      request_offer_change: {
+        Args: { p_note: string; p_token: string }
+        Returns: boolean
+      }
+      save_bespoke_offer: {
+        Args: {
+          p_details: string
+          p_image?: string
+          p_name: Json
+          p_price: number
+          p_request_id: string
+          p_version?: string
+        }
+        Returns: Json
+      }
+      stop_bespoke_offer: { Args: { p_request_id: string }; Returns: Json }
       mint_qr_token: { Args: { p_len?: number }; Returns: string }
       place_order: {
         Args: {
@@ -614,7 +690,7 @@ export type Database = {
         | "delivered"
         | "cancelled"
       payment_method: "card" | "apple_pay" | "paypal"
-      qr_choice: "per_order" | "per_piece"
+      qr_choice: "per_order" | "per_piece" | "none"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -751,7 +827,7 @@ export const Constants = {
         "cancelled",
       ],
       payment_method: ["card", "apple_pay", "paypal"],
-      qr_choice: ["per_order", "per_piece"],
+      qr_choice: ["per_order", "per_piece", "none"],
     },
   },
 } as const

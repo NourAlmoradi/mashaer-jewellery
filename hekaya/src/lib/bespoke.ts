@@ -10,6 +10,13 @@ export const PIECES = [
   { id: "earrings", ar: "أقراط", en: "Earrings" },
   { id: "other", ar: "فكرة أخرى", en: "Something else" },
 ] as const;
+/** What the piece is called in the offer, the cart and the order. */
+export const OFFER_NAMES = {
+  necklace: { ar: "قلادة خاصة", en: "Bespoke Necklace" },
+  bracelet: { ar: "سوار خاص", en: "Bespoke Bracelet" },
+  earrings: { ar: "أقراط خاصة", en: "Bespoke Earrings" },
+  other: { ar: "قطعة خاصة", en: "Bespoke Piece" },
+} as const satisfies Record<(typeof PIECES)[number]["id"], { ar: string; en: string }>;
 export const BUDGETS = [
   { id: "guidance", ar: "أحتاج اقتراحكم", en: "I'd like your guidance" },
   { id: "under1500", ar: "أقل من ١٬٥٠٠ د.إ", en: "Under AED 1,500" },

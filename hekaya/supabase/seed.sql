@@ -404,7 +404,7 @@ end $$;
 create or replace function public.place_order(
   p_customer_name text,
   p_email text,
-  p_items jsonb,                -- [{product_id,name,qty,price,variation_label}]
+  p_items jsonb,                -- [{product_id | offer_token,name,qty,price,variation_label}]
   p_qr_choice qr_choice,
   p_shipping_address jsonb,
   p_payment_method payment_method,
@@ -424,16 +424,12 @@ declare
   v_rate_key text;
   v_rates jsonb;
   v_id text;
-  v_tokens text[] := '{}';
-  v_labels text[] := '{}';
-  v_prod_ids text[] := '{}';
-  v_token text;
-  v_locale text := case when p_locale = 'en' then 'en' else 'ar' end;
-  v_base text;
-  v_variation text;
-  v_label text;
-  v_n int;
+  v_tokens text[];
+  v_labels text[];
+  v_prod_ids text[];
   v_tries int;
+  v_offer uuid;
+  v_offers uuid[] := '{}';
 begin
   if v_user is null then
     raise exception 'Sign in to place an order';
@@ -462,7 +458,19 @@ begin
     if v_qty is null or v_qty < 1 or v_qty > 50 then
       raise exception 'Bad quantity';
     end if;
-    if not exists (
+    if v_item->>'offer_token' is not null then
+      -- Marking it bought here makes a second purchase, or a second line, fail.
+      update public.bespoke_offers o
+         set bought_at = now()
+       where o.token = v_item->>'offer_token' and o.price = v_price and v_qty = 1
+         and private.offer_state(o) = 'open'
+      returning o.id into v_offer;
+      if v_offer is null then
+        raise exception 'Offer is no longer available';
+      end if;
+      v_offers := v_offers || v_offer;
+      v_offer := null;
+    elsif not exists (
       select 1 from public.products p
       where p.id = v_pid and p.is_active
         and (
@@ -517,42 +525,9 @@ begin
     end if;
   end loop;
 
-  -- From the VALIDATED line items, never client input: one token per order,
-  -- or one per unit purchased.
-  if p_qr_choice = 'per_order' then
-    v_tokens   := array[public.mint_qr_token()];
-    v_labels   := array[case when v_locale = 'en' then 'All Items' else 'جميع المنتجات' end];
-    v_prod_ids := array['all'];
-  else
-    for v_item in select * from jsonb_array_elements(p_items) loop
-      v_qty  := (v_item->>'qty')::int;
-      v_base := coalesce(v_item->'name'->>v_locale, v_item->'name'->>'en', '');
-      v_variation := v_item->'variation_label'->>v_locale;
-
-      for v_n in 1..v_qty loop
-        -- Reject a duplicate against live orders and existing memories.
-        loop
-          v_token := public.mint_qr_token();
-          exit when not exists (
-            select 1 from public.orders o where v_token = any(o.qr_tokens)
-          ) and not exists (
-            select 1 from public.memories m where m.token = v_token
-          ) and not (v_token = any(v_tokens))
-          -- "demo" is a reserved token: /memory/demo renders a fixed showcase
-          -- page, so a real memory must never be able to claim it (L9).
-          and v_token <> 'demo';
-        end loop;
-
-        v_label := v_base
-                || case when v_variation is not null then ' · ' || v_variation else '' end
-                || case when v_qty > 1 then ' #' || v_n else '' end;
-
-        v_tokens   := v_tokens   || v_token;
-        v_labels   := v_labels   || v_label;
-        v_prod_ids := v_prod_ids || (v_item->>'product_id');
-      end loop;
-    end loop;
-  end if;
+  -- From the VALIDATED line items, never client input.
+  select m.tokens, m.labels, m.product_ids into v_tokens, v_labels, v_prod_ids
+  from private.mint_order_qr(p_items, p_qr_choice, p_locale) m;
 
   insert into public.orders
     (id, user_id, customer_name, email, subtotal, shipping, total, status,
@@ -571,6 +546,8 @@ begin
          (i->>'price')::numeric,
          nullif(i->'variation_label', 'null'::jsonb)
   from jsonb_array_elements(p_items) i;
+
+  update public.bespoke_offers set order_id = v_id where id = any(v_offers);
 
   return v_id;
 end $$;

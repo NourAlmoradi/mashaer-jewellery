@@ -2,14 +2,15 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { CartItem } from "@/types";
+import { offerTokenOf } from "@/lib/offers";
+import type { CartItem, QrChoice } from "@/types";
 
 type CartState = {
   items: CartItem[];
   isOpen: boolean;
-  qrChoice: "per_order" | "per_piece";
+  qrChoice: QrChoice;
   setOpen: (open: boolean) => void;
-  setQrChoice: (c: "per_order" | "per_piece") => void;
+  setQrChoice: (c: QrChoice) => void;
   addItem: (item: CartItem) => void;
   removeItem: (productId: string, variationId?: string) => void;
   updateQty: (productId: string, qty: number, variationId?: string) => void;
@@ -39,7 +40,8 @@ export const useCartStore = create<CartState>()(
           );
           if (idx >= 0) {
             const copy = [...state.items];
-            copy[idx] = { ...copy[idx], qty: copy[idx].qty + item.qty };
+            // An offer is one piece: adding it again only refreshes its line.
+            copy[idx] = offerTokenOf(item.productId) ? item : { ...copy[idx], qty: copy[idx].qty + item.qty };
             return { items: copy };
           }
           return { items: [...state.items, item] };
@@ -60,7 +62,8 @@ export const useCartStore = create<CartState>()(
               : i,
           ),
         })),
-      clear: () => set({ items: [] }),
+      // The QR choice belongs to one order, so the next one starts with QR again.
+      clear: () => set({ items: [], qrChoice: "per_order" }),
       reconcilePrices: (priceOf) => {
         let changed = 0;
         const items = get().items.map((i) => {

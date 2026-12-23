@@ -107,12 +107,14 @@ Each uploaded image is read with `FileReader`, drawn onto a `<canvas>` scaled to
 
 ### Flow at order placement — `checkout/CheckoutClient.tsx`
 
-1. Customer chooses `qrChoice` (per_order / per_piece) in step 2.
-2. On "Pay now", `placeOrder()` mints tokens via `generateToken()`:
+1. Customer chooses `qrChoice` in step 2: with QR (the default) or without (`none`). With several pieces, "with QR" also asks per_order / per_piece.
+2. On "Pay now", the `place_order` RPC mints the tokens:
+   - `none` → no tokens
    - `per_order` → 1 token labelled "All Items"
    - `per_piece` → one token per `qty` per cart line, labelled `<name> · <variation> #N`
 3. Tokens, labels, and `productId`s are stored on the order (`qrTokens`, `qrTokenLabels`, `qrTokenProductIds`).
 4. `/order-confirmation/[id]` renders one gold QR PNG card per token using `generateQrDataUrl(memoryUrlFor(token))`.
+5. An order without tokens can gain them later, free, through the `add_order_qr` RPC: the buyer from the order page, or an admin from Admin → Orders. Not for cancelled orders, and it cannot be undone. When the buyer adds it, `POST /api/email/order-qr` emails the owner, so the card is not left out of the parcel.
 
 ---
 

@@ -44,7 +44,7 @@ CART  →  /checkout (stepper)  →  /order-confirmation/[id]
               ├─ Step 2 — Review
               │     line items with thumbnails (PlaceholderJewel fallback)
               │     shipping summary card
-              │     QR Memory option radio: per_order vs per_piece
+              │     QR Memory option radio: with QR (per_order vs per_piece) or none
               │     → "Continue to Payment"
               │
               └─ Step 3 — Payment
@@ -59,6 +59,7 @@ CART  →  /checkout (stepper)  →  /order-confirmation/[id]
 
 1. Builds `OrderItem[]` from cart.
 2. Mints QR tokens via `generateToken()` according to `qrChoice`:
+   - `none` → no tokens; they can be added later (see `04_QR_MEMORY_SYSTEM.md`)
    - `per_order` → 1 token labelled "All Items"
    - `per_piece` → one token per `qty` per cart line
 3. `useDataStore.addOrder()` (status: `"paid"`) — capped at 30 most recent orders.
@@ -70,6 +71,21 @@ No server, no real payment call, no webhook. The chosen `paymentMethod` is store
 ### Saved-address autofill
 
 Step 1 reads `localStorage["mashaer-mock-addresses"]` (written by `account/page.tsx`). When at least one saved address exists, a small picker is shown above the form letting the customer prefill the fields with one click.
+
+### Private offers for bespoke requests
+
+A bespoke request (`/bespoke`) becomes something the customer can buy through one private offer in `bespoke_offers`.
+
+1. After agreeing with the customer, the owner opens Admin → Custom Requests, sets a photo, the final price and optional details, and sends the link `/bespoke/offer/<token>`.
+2. The offer is open for 24 hours. Saving it again renews it for 24 hours under the same link, with the same or a new price. "Stop offer" ends it at once. A save from a form opened before the offer last changed (a customer's note, another admin's price) is refused, and the form shows the current offer.
+3. The customer buys it through the normal cart and checkout, in full, once, with or without a QR. `place_order` checks the token, the price and the expiry itself. Checkout re-reads the offer when it opens and when the order is refused.
+4. "Request a change" pauses the offer, saves the customer's note and emails the owner. The next save opens it again.
+5. The first customer who opens the link while signed in, or who sent the request while signed in, also sees the offer in their account. Admins never claim it, even when they sent the request for the customer.
+6. After a purchase the request shows as in production. The owner still sees the photo and details there, and Admin → Orders shows the details under the items with a link to the request. Cancelling the order, or deleting it with its account, lets the owner renew the offer.
+
+States (`private.offer_state`): `open`, `expired`, `change_requested`, `bought`. The table has no RLS policies; access goes through its RPCs (`supabase/migrations/20261222210000_bespoke_offers.sql`). Photos are in the private `bespoke-references` bucket under `offers/` and are served by `/api/bespoke/offer/<token>/image` to whoever holds the link.
+
+**Deploy order:** apply both migrations together, before the site code. The new code calls functions that the old database does not have.
 
 ---
 

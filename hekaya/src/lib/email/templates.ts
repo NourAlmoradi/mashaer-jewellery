@@ -282,6 +282,7 @@ export const adminNewOrder = (o: Order) => {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}
       <tr><td colspan="2" style="padding:10px 8px 0;font-weight:700;">Total</td><td align="right" style="padding:10px 8px 0;font-weight:700;color:${GOLD_DARK};">${formatPrice(o.total, "en")}</td></tr>
     </table>
+    <p style="margin:14px 0 0;font-size:13px;"><strong>QR:</strong> ${o.qrTokens.length > 0 ? `${o.qrTokens.length} card${o.qrTokens.length === 1 ? "" : "s"}` : "none"}</p>
     ${goldButton(`${SITE}/admin/orders`, "Open admin → Orders")}`;
   return {
     subject: `🔔 New order ${o.id} — ${formatPrice(o.total, "en")}`,

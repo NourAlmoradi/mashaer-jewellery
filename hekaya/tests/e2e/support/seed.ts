@@ -164,6 +164,7 @@ export async function reset(): Promise<Seeded> {
   await ensurePhotos();
   const keep = Object.values(USERS).map((email) => `'${email}'`).join(", ");
   const existing = sql(`
+    delete from public.bespoke_offers;
     delete from public.memories;
     delete from public.order_items;
     delete from public.orders;

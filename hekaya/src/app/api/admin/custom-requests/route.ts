@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { BESPOKE_STATUSES, isBespokeId, parseBespokeBrief, requestReference } from "@/lib/bespoke";
 import { isBespokeAdmin } from "@/lib/bespokeAdmin";
+import { createClient } from "@/lib/supabase/server";
+import { toOffer } from "@/lib/offers";
 import { sendBespokeAlert } from "@/lib/email/sendBespokeAlert";
 
 export const runtime = "nodejs";
@@ -16,10 +18,16 @@ export async function GET(req: Request) {
   const query = supabaseAdmin.from("contact_messages").select("id,message,created_at").eq("topic", "custom").like("message", '%"source":"mashaer-bespoke-v1"%');
   const { data, error } = requestId ? await query.eq("id", requestId) : await query.order("created_at", { ascending: false }).range(page * 50, page * 50 + 49);
   if (error) return NextResponse.json({ error: "load_failed" }, { status: 502, headers });
+  const { data: offers, error: offersError } = await (await createClient()).rpc("admin_bespoke_offers", { p_request_ids: (data ?? []).map((row) => row.id) });
+  if (offersError) return NextResponse.json({ error: "load_failed" }, { status: 502, headers });
+  const offerJson = offers as Record<string, unknown>;
   const requests = (data ?? []).map((row) => {
     const brief = parseBespokeBrief(row.message);
     if (!brief) return null;
-    return { ...brief, id: row.id, reference: requestReference(row.id), createdAt: row.created_at,
+    const offer = offerJson[row.id] ? toOffer(offerJson[row.id]) : null;
+    // A purchase moves the request on by itself; a status the owner set later than that stands.
+    const status = offer?.state === "bought" && ["new", "discussing", "quoted"].includes(brief.status) ? "production" : brief.status;
+    return { ...brief, status, offer, id: row.id, reference: requestReference(row.id), createdAt: row.created_at,
       references: brief.references.map((_, index) => `/api/admin/custom-requests/reference?request=${encodeURIComponent(row.id)}&index=${index}`),
     };
   });

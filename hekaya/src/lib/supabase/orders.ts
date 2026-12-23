@@ -1,9 +1,11 @@
 import type { Db } from "@/lib/supabase/types";
+import { offerTokenOf } from "@/lib/offers";
 import type {
   Bilingual,
   Locale,
   Order,
   OrderItem,
+  QrChoice,
   ShippingAddress,
 } from "@/types";
 
@@ -129,7 +131,9 @@ export async function createOrder(
     p_customer_name: input.customerName,
     p_email: input.email,
     p_items: input.items.map((it: OrderItem) => ({
-      product_id: it.productId,
+      ...(offerTokenOf(it.productId)
+        ? { offer_token: offerTokenOf(it.productId) }
+        : { product_id: it.productId }),
       name: it.name,
       qty: it.qty,
       price: it.price,
@@ -144,6 +148,21 @@ export async function createOrder(
   const id = typeof data === "string" ? data : String(data ?? "");
   if (!id) throw new Error("place_order returned no id");
   return id;
+}
+
+/** Buyer or admin: give an order placed without QR its codes. Does nothing if it already has them. */
+export async function addOrderQr(
+  supabase: Db,
+  id: string,
+  choice: Exclude<QrChoice, "none">,
+  locale: Locale,
+): Promise<void> {
+  const { error } = await supabase.rpc("add_order_qr", {
+    p_order_id: id,
+    p_qr_choice: choice,
+    p_locale: locale,
+  });
+  if (error) throw error;
 }
 
 /** Admin: update an order's status. */

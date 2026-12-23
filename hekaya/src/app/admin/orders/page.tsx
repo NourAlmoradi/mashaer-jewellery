@@ -12,6 +12,8 @@ import { ordersFreshness, useOrdersStore } from "@/stores/orders.store";
 import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 import { formatDate, formatPrice, cn } from "@/lib/utils";
 import { ListSkeletonItems, TableSkeletonRows } from "@/components/ui/Skeleton";
+import { AddOrderQr, canAddOrderQr } from "@/components/ui/AddOrderQr";
+import { OrderOffers } from "@/components/admin/OrderOffers";
 import { OrdersLoadFailed } from "@/components/admin/OrdersLoadFailed";
 import { toast } from "sonner";
 import {
@@ -47,6 +49,11 @@ export default function AdminOrders() {
     }
   };
   const [selected, setSelected] = useState<Order | null>(null);
+  const showAddedQr = async () => {
+    await useOrdersStore.getState().refresh();
+    const { orders } = useOrdersStore.getState();
+    setSelected((open) => open && (orders.find((o) => o.id === open.id) ?? open));
+  };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -336,6 +343,8 @@ export default function AdminOrders() {
                   </li>
                 ))}
               </ul>
+              {/* A bespoke piece has no catalogue product. */}
+              {selected.items.some((it) => !it.productId) && <OrderOffers key={selected.id} orderId={selected.id} />}
 
               <div className="mt-4 flex justify-between border-t border-white/5 pt-4">
                 <span className="text-sm font-semibold text-white/80">
@@ -346,11 +355,11 @@ export default function AdminOrders() {
                 </span>
               </div>
 
-              {selected.qrTokens.length > 0 && (
-                <div className="mt-6">
-                  <h4 className="mb-2 font-semibold text-white">
-                    {t("admin_qr_codes")}
-                  </h4>
+              <div className="mt-6">
+                <h4 className="mb-2 font-semibold text-white">
+                  {t("admin_qr_codes")}
+                </h4>
+                {selected.qrTokens.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {selected.qrTokens.map((tok) => (
                       <Link
@@ -363,8 +372,19 @@ export default function AdminOrders() {
                       </Link>
                     ))}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm text-white/60">{t("qr_no")}</span>
+                    {canAddOrderQr(selected) && (
+                      <AddOrderQr
+                        order={selected}
+                        onAdded={showAddedQr}
+                        buttonClassName="rounded-md bg-[#c9a96e] px-3 py-1.5 text-xs font-semibold text-[#1a1a1a] transition hover:bg-[#e0d3b8] disabled:opacity-60"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
             </motion.div>
           </motion.div>
         )}

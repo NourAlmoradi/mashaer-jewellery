@@ -26,6 +26,8 @@ export function ProductPhoto({
       sizes={sizes}
       quality={95}
       priority={priority}
+      // A bespoke offer photo is private, so it never enters the shared optimiser cache.
+      unoptimized={src.startsWith("/api/")}
       className={cn("object-cover", className)}
     />
   );

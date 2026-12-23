@@ -15,6 +15,7 @@ import {
   kindFromCategory,
 } from "@/components/ui/PlaceholderJewel";
 import { useProducts } from "@/lib/useProducts";
+import { AddOrderQr, canAddOrderQr } from "@/components/ui/AddOrderQr";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
@@ -70,6 +71,16 @@ export default function OrderConfirmation({
       }),
     ).then(setQrImages);
   }, [order]);
+
+  const onQrAdded = async () => {
+    // Tells the owner to put the card in the parcel. The QR works whether or not it arrives.
+    void fetch("/api/email/order-qr", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ orderId: id }),
+    }).catch(() => {});
+    await loadOrder();
+  };
 
   if (orderState === "loading") {
     return (
@@ -265,6 +276,25 @@ export default function OrderConfirmation({
                 </motion.div>
               );
             })}
+          </div>
+        )}
+
+        {canAddOrderQr(order) && (
+          <div className="mx-auto mt-12 max-w-3xl rounded-2xl bg-[#f3ede1] px-6 py-8 text-center ring-1 ring-[#e8dcc4] sm:px-12">
+            <div className="mb-2 inline-flex items-center justify-center gap-2">
+              <QrCode className="h-5 w-5 text-[#c9a96e]" strokeWidth={1.5} />
+              <h2 className="font-display text-xl font-semibold text-[#1a1a1a] sm:text-2xl">
+                {t("qr_add_title")}
+              </h2>
+            </div>
+            <p className="mx-auto mb-5 max-w-md text-sm leading-relaxed text-[var(--color-ink-muted)]">
+              {t("qr_add_desc")}
+            </p>
+            <AddOrderQr
+              order={order}
+              onAdded={onQrAdded}
+              buttonClassName="inline-flex items-center justify-center rounded-xl bg-[#b8955a] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a07840] disabled:opacity-60"
+            />
           </div>
         )}
 

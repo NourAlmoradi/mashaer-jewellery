@@ -13,13 +13,14 @@ import {
   useCartCount,
 } from "@/stores/cart.store";
 import { useAuth } from "@/lib/supabase/useAuth";
-import { formatPrice } from "@/lib/utils";
+import { cn, formatPrice } from "@/lib/utils";
 import {
   PlaceholderJewel,
   kindFromCategory,
 } from "@/components/ui/PlaceholderJewel";
 import { useCatalogStore } from "@/stores/catalog.store";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
+import { offerPath, offerTokenOf } from "@/lib/offers";
 
 export function CartDrawer() {
   const { t, tx, locale, dir } = useT();
@@ -125,15 +126,17 @@ export function CartDrawer() {
                     const product = products.find(
                       (p) => p.id === item.productId,
                     );
+                    const offerToken = offerTokenOf(item.productId);
+                    const photo = offerToken ? item.image : product?.images?.[0];
                     return (
                       <li
                         key={`${item.productId}-${item.variationId ?? ""}`}
                         className="flex gap-4 border-b border-[var(--color-border)] py-4"
                       >
                         <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded">
-                          {product?.images?.[0] ? (
+                          {photo ? (
                             <ProductPhoto
-                              src={product.images[0]}
+                              src={photo}
                               alt={tx(item.name)}
                               sizes="96px"
                             />
@@ -149,7 +152,7 @@ export function CartDrawer() {
                         <div className="flex flex-1 flex-col">
                           <div className="flex items-start justify-between gap-2">
                             <Link
-                              href={`/product/${item.slug}`}
+                              href={offerToken ? offerPath(offerToken) : `/product/${item.slug}`}
                               onClick={() => setOpen(false)}
                               className="line-clamp-2 text-sm font-medium hover:text-[var(--color-primary-dark)]"
                             >
@@ -171,7 +174,7 @@ export function CartDrawer() {
                             </p>
                           )}
                           <div className="mt-auto flex items-end justify-between pt-2">
-                            <div className="inline-flex items-center rounded border border-[var(--color-border)]">
+                            <div className={cn("inline-flex items-center rounded border border-[var(--color-border)]", offerToken && "invisible")}>
                               {/* Disabled at 1: updateQty clamps with
                                   Math.max(1, qty), so this used to look
                                   active while doing nothing (M17). */}

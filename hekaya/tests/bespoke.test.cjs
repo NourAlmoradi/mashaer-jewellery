@@ -33,7 +33,10 @@ function intake(options = {}) {
     "server-only": {}, "@/lib/bespoke": shared, "./escape": escape,
     "./resend": { FROM: "test@example.com", ADMIN_ALERT: "owner@example.com", resend: { emails: { send: async (message) => { calls.emails.push(message); if (options.emailError) throw new Error("offline"); return { error: null }; } } } },
   });
+  const storage = load("src/lib/bespokeStorage.ts", { "server-only": {}, "@/lib/supabase/admin": { supabaseAdmin: db }, "@/lib/bespoke": shared });
+  const server = { createClient: async () => ({ auth: { getUser: async () => { if (options.authError) throw new Error("offline"); return { data: { user: options.user ?? null } }; } } }) };
   const route = load("src/app/api/bespoke/route.ts", {
+    "@/lib/bespokeStorage": storage, "@/lib/supabase/server": server,
     "@/lib/supabase/admin": { supabaseAdmin: db }, "@/lib/bespoke": shared, "@/lib/email/sendBespokeAlert": alert,
     "@/lib/rateLimit": { clientIp: () => "test", rateLimited: () => !!options.rateLimited },
     "@/lib/email/resend": { FROM: "test@example.com", ADMIN_ALERT: "owner@example.com", resend: { emails: { send: async (message) => { calls.emails.push(message); if (options.emailError) throw new Error("offline"); return { error: null }; } } } },
@@ -96,6 +99,13 @@ test("saved requests survive email outages and expose no private storage paths",
   assert.deepEqual(Object.keys(result).sort(), ["ok", "reference"]);
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
+test("a signed-in customer's request is linked to their account, and an auth outage never blocks it", async () => {
+  for (const [options, expected] of [[{ user: { id: "customer" } }, "customer"], [{}, null], [{ authError: true }, null]]) {
+    const { route, calls } = intake(options);
+    assert.equal((await route.POST(request())).status, 200);
+    assert.equal(calls.inserted[0].user_id, expected);
+  }
+});
 test("retrying a saved submission creates no duplicate request, image or notification", async () => {
   const { route, calls } = intake();
   const key = webcrypto.randomUUID();
@@ -127,6 +137,7 @@ function adminRoute(user, isAdmin) {
     } },
   };
   mocks["@/lib/bespokeAdmin"] = load("src/lib/bespokeAdmin.ts", mocks);
+  mocks["@/lib/offers"] = {};
   mocks["@/lib/email/sendBespokeAlert"] = { sendBespokeAlert: async () => false };
   const route = load("src/app/api/admin/custom-requests/route.ts", mocks);
   const images = load("src/app/api/admin/custom-requests/reference/route.ts", mocks);

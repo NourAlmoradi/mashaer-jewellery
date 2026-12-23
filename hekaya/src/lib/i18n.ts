@@ -293,6 +293,27 @@ export const translations = {
     ar: "بطاقة QR لكل قطعة على حدة",
     en: "Separate QR card per piece",
   },
+  qr_yes: { ar: "أريد QR", en: "With QR" },
+  qr_yes_hint: {
+    ar: "مجانًا، ويظهر الرمز فور تأكيد الطلب",
+    en: "Free, and shown as soon as the order is confirmed",
+  },
+  qr_no: { ar: "من غير QR", en: "Without QR" },
+  qr_no_hint: {
+    ar: "يمكن إضافته مجانًا لاحقًا من صفحة الطلب",
+    en: "It can be added later, free, from the order page",
+  },
+  qr_add_title: { ar: "هذا الطلب من غير QR", en: "This order has no QR" },
+  qr_add_desc: {
+    ar: "يمكنك إضافة ذاكرة QR مجانًا، لتحفظ صورك ورسالتك مع القطعة.",
+    en: "You can add a QR memory for free, to keep your photos and message with the piece.",
+  },
+  qr_add_free: { ar: "أضف QR مجانًا", en: "Add a free QR" },
+  qr_added: { ar: "تمت إضافة QR", en: "QR added" },
+  qr_add_failed: {
+    ar: "تعذّرت إضافة QR. حاول مرة أخرى.",
+    en: "Could not add the QR. Please try again.",
+  },
   continue: { ar: "متابعة", en: "Continue" },
   back: { ar: "رجوع", en: "Back" },
   pay_now: { ar: "ادفع الآن", en: "Pay Now" },
@@ -704,6 +725,10 @@ export const translations = {
   checkout_price_changed: {
     ar: "تغيّرت أسعار بعض المنتجات وحدّثنا سلتك — يرجى المراجعة والمحاولة مجددًا.",
     en: "Some prices changed and we updated your cart — please review and try again.",
+  },
+  checkout_offer_removed: {
+    ar: "عرض «{name}» لم يعد متاحًا، فأزلناه من السلة. افتح رابط العرض لمعرفة حالته.",
+    en: "The offer for “{name}” is no longer available, so we removed it from your cart. Open its link to see why.",
   },
   checkout_item_removed: {
     ar: 'أزلنا "{name}" من سلتك لأنه لم يعد متوفراً.',

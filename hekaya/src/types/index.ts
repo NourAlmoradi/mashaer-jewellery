@@ -127,6 +127,9 @@ export type OrderItem = {
   variationLabel?: Bilingual;
 };
 
+/** One code for the whole order, one per piece, or no QR. */
+export type QrChoice = "per_order" | "per_piece" | "none";
+
 export type ShippingAddress = {
   fullName: string;
   email: string;
@@ -149,7 +152,7 @@ export type Order = {
   shipping: number;
   total: number;
   status: OrderStatus;
-  qrChoice: "per_order" | "per_piece";
+  qrChoice: QrChoice;
   qrTokens: string[];
   qrTokenLabels?: string[]; // human-readable label per token (same index)
   qrTokenProductIds?: string[]; // productId per token (same index)
