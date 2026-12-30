@@ -53,7 +53,7 @@ export function createDawnLight(canvas: HTMLCanvasElement, w: number, h: number,
   const trail = new Path2D();
   for (let i = 0; i <= 156; i++) trail.lineTo(w * i / 156, h * curve(i / 156 - .5));
   const gold = ctx.createLinearGradient(0, 0, w, 0);
-  ["#b7864b00","#d4a558","#ffedc3","#fbcc80","#fff2c7","#c69754","#d8984b00"]
+  ["#b7864b99","#d4a558","#ffedc3","#fbcc80","#fff2c7","#c69754","#d8984b99"]
     .forEach((color, i) => gold.addColorStop(i / 6, color));
   const horizon = ctx.createLinearGradient(x - d * 1.27, 0, x + d * 1.27, 0);
   ["#ffddab00","#fff2d870","#fff4d9eb","#ffdda45e","#ffdda300"]
