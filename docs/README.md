@@ -43,7 +43,7 @@ The current build is a **frontend-only walkthrough** — backend / authenticatio
 | `/my-memories`             | Dedicated keepsakes page — reads real `data.store.memories`, renders gold QR PNG per card with masked PIN and View / Edit actions                                          |
 | `/admin`                   | Dark luxury dashboard with 4 trend stat cards, Orders by Status bar chart, 12-month Revenue Trend area chart (recharts), recent orders table                               |
 | `/admin/products`          | Dark CRUD table with search, status toggle switch, add/edit modal (in-memory)                                                                                              |
-| `/admin/collections`       | Create / edit / reorder / delete collections (persisted Zustand)                                                                                                           |
+| `/admin/collections`       | 2 tabs: Collections (create / edit / reorder / delete) / Birth months (show or hide each month, edit its name, sentences and photo)                                        |
 | `/admin/orders`            | Search + filter pills, inline status dropdown, dark detail drawer with QR token chips                                                                                      |     | `/admin/customers` | Aggregated from orders by email — stat tiles, search, table with order count & total spent |     | `/admin/qr` | QR Memories — 3 stat cards (Total Generated / Set Up / Pending), search, table of every generated token with status pill |
 | `/admin/settings`          | 2 tabs: Store info / Shipping rates (per-emirate) — persisted via Zustand                                                                                                  |
 | `/qr`                      | Marketing/explainer page for QR Memory                                                                                                                                     |
@@ -172,7 +172,7 @@ Hekaya_Jewerlley/
 
 | File                     | Purpose                                                                                                               |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `adminSettings.store.ts` | Store info (contact/social) + per-emirate shipping rates                                                              |
+| `adminSettings.store.ts` | Store info (contact/social) + per-emirate shipping rates + hidden birth months and their homepage sentences           |
 | `cart.store.ts`          | Cart items, `qrChoice` (per-order/per-piece), drawer open state, subtotal/count selectors                             |
 | `data.store.ts`          | Orders + memories + collections + product overrides + custom products + hidden ids; quota-safe `localStorage` wrapper |
 | `locale.store.ts`        | Current locale + cookie writer; SSR-safe `init()`                                                                     |

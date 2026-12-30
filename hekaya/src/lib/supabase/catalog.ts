@@ -7,7 +7,7 @@ import { slugify, generateToken } from "@/lib/utils";
  * casts below narrow `jsonb` columns that the generator types as `Json`; the
  * `{ar, en}` shape is enforced on write by productToRow / collectionToRow.
  */
-type CollectionRow = {
+export type CollectionRow = {
   id: string;
   slug: string | null;
   name: Bilingual;

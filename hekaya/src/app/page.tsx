@@ -8,14 +8,18 @@ import {
   HomeFinalCta,
 } from "@/components/home/HomeSections";
 import { EmblemDivider } from "@/components/home/EmblemDivider";
+import { DawnMirror } from "@/components/birthstones/DawnMirror";
 import { BespokeInvite } from "@/components/bespoke/BespokeInvite";
+import { monthSetup } from "@/lib/monthSetup";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const setup = await monthSetup();
   return (
     <>
       <Hero />
       <TrustBadges />
       <CollectionShowcase />
+      <DawnMirror setup={setup} />
       <FeaturedProducts />
       <BespokeInvite />
       <EmblemDivider />

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CollectionsGallery } from "@/components/collections/CollectionsGallery";
+import { monthSetup } from "@/lib/monthSetup";
 
 export const metadata: Metadata = {
   title: "Collections",
@@ -8,6 +9,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/collections" },
 };
 
-export default function CollectionsPage() {
-  return <CollectionsGallery />;
+export default async function CollectionsPage() {
+  return <CollectionsGallery setup={await monthSetup()} />;
 }

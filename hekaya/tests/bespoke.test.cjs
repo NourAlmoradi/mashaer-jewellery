@@ -123,6 +123,27 @@ test("notification status write outages cannot turn a saved request into a failu
   assert.equal((await route.POST(request(brief, undefined, key))).status, 200);
   assert.equal(calls.inserted.length, 1); assert.equal(calls.emails.length, 1);
 });
+test("the cart notices any change to a private offer, and stays the same when there is none", () => {
+  const offers = load("src/lib/offers.ts");
+  const { useCartStore } = load("src/stores/cart.store.ts", { "@/lib/offers": offers, "zustand/middleware": { persist: (create) => create } });
+  const cart = () => useCartStore.getState();
+  const id = offers.offerCartId("a".repeat(32));
+  const offer = { price: 900, image: "/photo?v=1", details: "18k gold" };
+  cart().addItem({ productId: "ring", slug: "ring", name: { ar: "خاتم", en: "Ring" }, price: 100, qty: 2 });
+  cart().addItem({ productId: id, slug: "", name: { ar: "قلادة", en: "Necklace" }, qty: 1, ...offer });
+  const update = (now) => cart().updateOffers((productId) => (productId === id ? now : undefined));
+
+  const before = cart().items;
+  for (const same of [offer, null]) assert.equal(update(same), 0);
+  assert.equal(cart().items, before);
+
+  for (const change of [{ details: "Silver" }, { image: "/photo?v=2" }, { price: 950 }]) {
+    assert.equal(update({ ...offer, ...change }), 1);
+    const [ring, line] = cart().items;
+    assert.equal(ring, before[0]);
+    assert.deepEqual([line.price, line.image, line.details, line.qty], Object.values({ ...offer, ...change, qty: 1 }));
+  }
+});
 function adminRoute(user, isAdmin) {
   const counters = { privateQueries: 0, signatures: 0 };
   const mocks = {

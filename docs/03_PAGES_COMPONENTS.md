@@ -117,6 +117,16 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 | `HomeSections` | `HomeSections.tsx` | One file composing all homepage sections: hero, trust strip, collections, featured, QR banner, story, testimonials, CTA |
 | `EmblemDivider` | `EmblemDivider.tsx` | Seam between the bespoke invite and the QR banner: gold dust runs along the line and draws the emblem, each time the visitor scrolls down to it. Stroke paths and timing live in `emblemTimeline.ts`; the canvas code (`emblemDust.ts`) and `public/brand/` images load only when the seam is near. Still image under reduced motion |
 
+### Birth months (`components/birthstones/`)
+
+| Component       | File                | Description                                                                                                                                         |
+| --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DawnMirror`    | `DawnMirror.tsx`    | Homepage scene of the visible months; opens on the first one. Always shows the stone's own photo. `orbit.ts` and `dawnLight.ts` load when it is near |
+| `VelvetGallery` | `VelvetGallery.tsx` | Month cards and preview on `/collections`. The link to the products appears once the month has an active product                                    |
+| `MonthCover`    | `MonthCover.tsx`    | A month's photo; the original replaces an admin photo that fails to load                                                                            |
+
+A month's name, card sentence and photo live in the collection whose slug is `birthstone-01` to `birthstone-12`. Hidden months and homepage sentences live in `admin_settings` under `birthstones`. The admin edits both in `/admin/collections` → Birth months (`components/admin/BirthMonths.tsx`).
+
 ### Products (`components/products/`)
 
 | Component          | File                   | Description                                                                                         |
@@ -147,6 +157,9 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 | `useT.ts`           | `{ t, tx, locale, dir, hydrated }`; syncs `<html lang/dir>` with the locale store     |
 | `useProducts.ts`    | Merged catalogue: `customProducts + seedProducts (with overrides) − hiddenProductIds` |
 | `useCollections.ts` | Active, sorted collections — seeds the data store once from `data/products.ts`        |
+| `birthstones.ts`    | The twelve months: original texts, photos and colours, merged with the admin's edits  |
+| `monthSetup.ts`     | Server read of the admin's months for the page's HTML; cached until a save drops it   |
+| `useMonths.ts`      | The months visitors see: the server's copy, then the live values                      |
 | `i18n.ts`           | Hand-rolled bilingual dictionary + `t()` lookup                                       |
 | `qr.ts`             | `qrcode` wrapper — gold-on-white data-URL PNGs + `memoryUrlFor(token)`                |
 | `utils.ts`          | `cn`, `formatPrice`, `formatDate`, `generateOrderId`, `generateToken`, `whatsappUrl`  |
@@ -158,7 +171,7 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 | `cart.store.ts`          | `mashaer-cart`           | Items, `qrChoice`, drawer state, subtotal/count selectors                               |
 | `locale.store.ts`        | `mashaer-locale`         | Current locale + cookie writer; SSR-safe `init()`                                       |
 | `data.store.ts`          | `mashaer-data`           | Orders + memories + collections + product overrides + customs + hidden ids; safeStorage |
-| `adminSettings.store.ts` | `mashaer-admin-settings` | Store info (contact/social) + per-emirate shipping rates                                |
+| `adminSettings.store.ts` | `mashaer-admin-settings` | Store info (contact/social) + per-emirate shipping rates + birth month settings         |
 | `wishlist.store.ts`      | `mashaer-wishlist`       | Persisted `ids[]` with `toggle / has / clear`                                           |
 
 > Saved addresses live in plain `localStorage` under **`mashaer-mock-addresses`**, written by `account/page.tsx`. Demo login flag is **`mashaer-mock-user`**.

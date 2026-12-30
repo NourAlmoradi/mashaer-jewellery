@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, Pencil, Trash2, Search, QrCode } from "lucide-react";
 import { useT } from "@/lib/useT";
@@ -36,6 +36,9 @@ export default function AdminProducts() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Changes when the form closes: an upload that ends after that must not reach the next product.
+  const form = useRef(0);
   // Images present when the modal opened — used to clean up only the images that
   // were uploaded *this* session if the admin removes them again.
   const [origImages, setOrigImages] = useState<string[]>([]);
@@ -90,6 +93,7 @@ export default function AdminProducts() {
     const slots = Math.max(0, 4 - editing.images.length);
     const picked = Array.from(files).slice(0, slots);
     if (picked.length === 0) return;
+    const opened = form.current;
     setUploading(true);
     try {
       const supabase = createClient();
@@ -117,13 +121,15 @@ export default function AdminProducts() {
           }
         }
       }
-      if (urls.length) {
+      if (form.current !== opened) {
+        void deleteImagesByUrl(supabase, urls).catch(() => {});
+      } else if (urls.length) {
         setEditing((cur) =>
           cur ? { ...cur, images: [...cur.images, ...urls] } : cur,
         );
       }
     } finally {
-      setUploading(false);
+      if (form.current === opened) setUploading(false);
     }
   };
 
@@ -154,28 +160,38 @@ export default function AdminProducts() {
       toast.error(locale === "ar" ? "أكمل الحقول" : "Complete required fields");
       return;
     }
+    setSaving(true);
     try {
       await saveProduct(editing, isNewProduct(editing.id));
     } catch {
       toast.error(locale === "ar" ? "تعذّر الحفظ" : "Could not save");
       return;
+    } finally {
+      setSaving(false);
     }
+    hideForm();
+    toast.success(locale === "ar" ? "تم الحفظ" : "Saved");
+  };
+
+  const hideForm = () => {
+    form.current++;
+    setUploading(false);
     setOpen(false);
     setEditing(null);
-    toast.success(locale === "ar" ? "تم الحفظ" : "Saved");
   };
 
   // Cancel the modal (X / backdrop / Back), deleting any images uploaded this
   // session that were never saved — the product-images bucket has no orphan
   // sweep, so unsaved uploads would otherwise leak forever (M8).
   const closeModal = () => {
+    // The save in flight is about to use those images.
+    if (saving) return;
     if (editing) {
       const orphans = editing.images.filter((u) => !origImages.includes(u));
       if (orphans.length)
         void deleteImagesByUrl(createClient(), orphans).catch(() => {});
     }
-    setOpen(false);
-    setEditing(null);
+    hideForm();
   };
 
   // Styled confirm rather than native confirm() — which some corporate browser
@@ -872,7 +888,8 @@ export default function AdminProducts() {
                 </button>
                 <button
                   onClick={save}
-                  className="rounded-md bg-[#c9a96e] px-5 py-2 text-sm font-semibold text-[#1a1a1a] hover:bg-[#b8944d]"
+                  disabled={uploading || saving}
+                  className="rounded-md bg-[#c9a96e] px-5 py-2 text-sm font-semibold text-[#1a1a1a] hover:bg-[#b8944d] disabled:opacity-60"
                 >
                   {locale === "ar" ? "حفظ" : "Save"}
                 </button>

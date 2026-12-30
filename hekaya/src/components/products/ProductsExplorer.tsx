@@ -6,7 +6,9 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCategories } from "@/lib/useCategories";
 import { useCollections } from "@/lib/useCollections";
+import { isBirthstone } from "@/lib/birthstones";
 import { useCatalogState, useProducts } from "@/lib/useProducts";
+import { useAdminSettings } from "@/stores/adminSettings.store";
 import { useCatalogStore } from "@/stores/catalog.store";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { ProductCardSkeleton, SkeletonGroup } from "@/components/ui/Skeleton";
@@ -19,8 +21,16 @@ const GRID =
 export function ProductsExplorer() {
   const { t, tx } = useT();
   const categories = useCategories();
-  const collections = useCollections();
   const products = useProducts();
+  // Null until the settings are read, so a hidden month's filter never flashes.
+  const hiddenMonths = useAdminSettings((s) => (s.loaded || s.failed ? s.birthstones.hidden : null));
+  // A birth month is a filter only while visitors see it and it has pieces.
+  const collections = useCollections().filter(
+    (c) =>
+      !isBirthstone(c) ||
+      (hiddenMonths?.includes(c.slug ?? "") === false &&
+        products.some((p) => p.isActive && p.collection === c.id)),
+  );
   const state = useCatalogState();
   const refresh = useCatalogStore((s) => s.refresh);
   const params = useSearchParams();

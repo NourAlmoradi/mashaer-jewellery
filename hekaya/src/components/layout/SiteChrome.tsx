@@ -33,10 +33,20 @@ export function SiteChrome({
       {/* Before <main>: its exit settles the page through a sibling selector. */}
       {splash && <Splash />}
       <Header overlay={pathname === "/"} />
-      <main className="min-h-[60vh]">{children}</main>
+      <main className="min-h-[60vh]">
+        <PageContent>{children}</PageContent>
+      </main>
       <Footer compact={pathname === "/bespoke"} />
       <CartDrawer />
       {pathname !== "/bespoke" && <FloatingActions />}
     </>
   );
+}
+
+/**
+ * Keeps the page from being a direct child of <main>. While the page's files are still loading,
+ * React 19.1 resumes a tag at the wrong node, reports error 418 and draws the whole page again.
+ */
+function PageContent({ children }: { children: React.ReactNode }) {
+  return children;
 }

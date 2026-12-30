@@ -69,6 +69,8 @@ export type CartItem = {
   image?: string;
   variationId?: string;
   variationLabel?: Bilingual;
+  /** What a private offer includes, as the customer last saw it. */
+  details?: string;
 };
 
 export type OrderStatus =

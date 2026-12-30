@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Diamond, QrCode, LockKeyhole } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
+import { isBirthstone } from "@/lib/birthstones";
 import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { ProductCard } from "@/components/products/ProductCard";
 import { Logo } from "@/components/ui/Logo";
@@ -244,7 +245,7 @@ export function TrustBadges() {
 
 export function CollectionShowcase() {
   const { t, tx } = useT();
-  const collections = useCollections();
+  const collections = useCollections().filter((collection) => !isBirthstone(collection));
   const products = useProducts();
   const state = useCatalogState();
 
@@ -260,7 +261,7 @@ export function CollectionShowcase() {
             <h2 id="home-collections-title" className={styles.title}>{t("home_collections_title")}</h2>
             <p className={styles.description}>{t("home_collections_desc")}</p>
           </div>
-          <Link href="/collections" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
+          <Link href="/collections#collections" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
         </div>
         {state === "loading" ? (
           <SkeletonGroup className={styles.collections}>

@@ -325,3 +325,36 @@ test("S26 no skeleton when the catalogue is already loaded", async ({ page }) =>
   await page.waitForURL("**/products");
   expect(await page.evaluate(() => (window as unknown as { skeletonSeen?: boolean }).skeletonSeen)).toBe(false);
 });
+
+test("a file that arrives late does not make React throw the page away and draw it again", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
+  let late = 0;
+  let held = 0;
+  // The first page render waits for the file of app/error.tsx.
+  await page.route("**/_next/static/chunks/app/error-*.js", async (route) => {
+    held++;
+    await new Promise((resolve) => setTimeout(resolve, late));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    // React's scheduler uses this when it exists. Each turn takes 60 ms, as on a busy phone.
+    Object.assign(window, { setImmediate: (turn: () => void) => setTimeout(turn, 60) });
+    const watch = setInterval(() => {
+      const main = document.querySelector("main");
+      if (!main) return;
+      Object.assign(window, { firstMain: main });
+      clearInterval(watch);
+    }, 5);
+  });
+  // Several moments, because only those inside a turn put the page at risk.
+  const moments = [1500, 1525, 1550, 1575, 1600];
+  for (late of moments) {
+    await page.goto("/about", { waitUntil: "load" });
+    await page.waitForTimeout(800);
+    const kept = await page.evaluate(() => (window as unknown as { firstMain: Element }).firstMain.isConnected);
+    expect.soft(kept, `the file came ${late} ms late`).toBe(true);
+  }
+  expect(held).toBe(moments.length);
+  expect(errors).toEqual([]);
+});

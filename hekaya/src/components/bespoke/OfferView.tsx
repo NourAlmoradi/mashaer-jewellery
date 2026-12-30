@@ -94,7 +94,7 @@ export function OfferView({ token }: { token: string }) {
     );
 
   const buy = () => {
-    addItem({ productId: offerCartId(token), slug: "", name: offer.name, price: offer.price, qty: 1, image: offer.image });
+    addItem({ productId: offerCartId(token), slug: "", name: offer.name, price: offer.price, qty: 1, image: offer.image, details: offer.details });
     if (!user) {
       toast.message(say("سجّل الدخول أو أنشئ حسابًا لإتمام الشراء", "Sign in or create an account to complete your purchase"));
       router.push("/account?redirect=/checkout");

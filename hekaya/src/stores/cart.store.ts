@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { offerTokenOf } from "@/lib/offers";
+import { offerTokenOf, type Offer } from "@/lib/offers";
 import type { CartItem, QrChoice } from "@/types";
 
 type CartState = {
@@ -17,6 +17,8 @@ type CartState = {
   clear: () => void;
   /** Sync persisted line prices to the catalog. Returns how many changed. */
   reconcilePrices: (priceOf: (productId: string) => number | undefined) => number;
+  /** Sync private offers to what they are now. Returns how many changed. */
+  updateOffers: (offerOf: (productId: string) => Offer | null | undefined) => number;
   /** Drop lines whose product is no longer for sale. Returns the removed lines. */
   removeUnavailable: (isAvailable: (productId: string) => boolean) => CartItem[];
 };
@@ -73,6 +75,19 @@ export const useCartStore = create<CartState>()(
             return { ...i, price: live };
           }
           return i;
+        });
+        if (changed > 0) set({ items });
+        return changed;
+      },
+      updateOffers: (offerOf) => {
+        let changed = 0;
+        const items = get().items.map((i) => {
+          const offer = offerOf(i.productId);
+          if (!offer) return i;
+          const { price, image, details } = offer;
+          if (i.price === price && i.image === image && (i.details ?? "") === details) return i;
+          changed++;
+          return { ...i, price, image, details };
         });
         if (changed > 0) set({ items });
         return changed;

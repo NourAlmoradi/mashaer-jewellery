@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { createPublicClient } from "@/lib/supabase/public";
 import { fetchCollections, fetchProducts } from "@/lib/supabase/catalog";
+import { isBirthstone, type BirthstoneSettings } from "@/lib/birthstones";
 import type { Collection, Product } from "@/types";
 
 const SITE_URL =
@@ -16,12 +17,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   let products: Product[] = [];
   let collections: Collection[] = [];
+  let hiddenMonths: string[] = [];
   try {
     const supabase = createPublicClient();
-    [products, collections] = await Promise.all([
+    const [allProducts, allCollections, settings] = await Promise.all([
       fetchProducts(supabase),
       fetchCollections(supabase),
+      supabase.from("admin_settings").select("data").eq("id", 1).maybeSingle(),
     ]);
+    products = allProducts;
+    collections = allCollections;
+    const saved = settings.data?.data as { birthstones?: Partial<BirthstoneSettings> } | undefined;
+    hiddenMonths = saved?.birthstones?.hidden ?? [];
   } catch {
     // DB unreachable at build/request time — emit static routes only.
   }
@@ -88,6 +95,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const collectionRoutes: MetadataRoute.Sitemap = collections
     .filter((c) => c.isActive)
+    // A birth month is listed only while visitors see it and it has pieces.
+    .filter(
+      (c) =>
+        !isBirthstone(c) ||
+        (!hiddenMonths.includes(c.slug ?? "") && products.some((p) => p.isActive && p.collection === c.id)),
+    )
     // /products?collection=<id> is the real working filter (ProductsExplorer);
     // /collections ignores query params, so don't emit dead-end URLs.
     .map((c) => ({

@@ -139,12 +139,36 @@ test("a renewal with a new price reaches a customer already paying", async ({ co
   expect(amount((await payButton(page).innerText()).replace(ar("pay_now"), ""))).toBe(905);
   expect((await rpc(USERS.admin, "save_bespoke_offer", { p_request_id: requestId(), p_name: { ar: "قلادة خاصة", en: "Bespoke Necklace" }, p_price: 950, p_details: "", p_version: offerVersion() })).status).toBe(200);
   await payButton(page).click();
-  await expect(page.getByText(ar("checkout_price_changed"))).toBeVisible();
+  await expect(page.getByText(ar("checkout_offer_changed"))).toBeInViewport();
   expect(sql("select count(*) from public.orders where id not like 'HK-E2E-%'")).toBe("0");
   await nextButton(page).click();
   await payButton(page).click();
   await page.waitForURL("**/order-confirmation/**");
   expect(sql("select subtotal from public.orders where id not like 'HK-E2E-%'")).toBe("950.00");
+});
+
+test("new details at the same price are reviewed before paying, and a plain renewal interrupts nobody", async ({ context }) => {
+  const token = makeOffer();
+  sql(`update public.bespoke_offers set details = 'ذهب 18، مقاس 45'`);
+  const page = await openAs(context, USERS.a, `/bespoke/offer/${token}`);
+  await buyButton(page).click();
+  await page.waitForURL("**/checkout");
+  await fillAddress(page, USERS.a);
+  await nextButton(page).click();
+  await expect(page.getByText("ذهب 18، مقاس 45")).toBeVisible();
+  await nextButton(page).click();
+
+  const renew = () => rpc(USERS.admin, "save_bespoke_offer", { ...renewal(), p_details: "فضة، مقاس 40" });
+  expect((await renew()).status).toBe(200);
+  await payButton(page).click();
+  await expect(page.getByText(ar("checkout_offer_changed"))).toBeInViewport();
+  await expect(page.getByText("فضة، مقاس 40")).toBeInViewport();
+  expect(sql("select count(*) from public.orders where id not like 'HK-E2E-%'")).toBe("0");
+
+  expect((await renew()).status).toBe(200);
+  await nextButton(page).click();
+  await payButton(page).click();
+  await page.waitForURL("**/order-confirmation/**");
 });
 
 test("a change request pauses the offer until the admin saves it again", async ({ context, browser }) => {

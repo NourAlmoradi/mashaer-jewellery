@@ -4,7 +4,121 @@
 import type { Locale } from "@/types";
 export type { Locale };
 
+export const birthstoneMonths = [
+  {
+    month: { ar: "يناير", en: "January" },
+    name: { ar: "الغارنت", en: "Garnet" },
+    description: { ar: "أحمر داكن، كحبّة رمان تحت ضوء الشتاء.", en: "A deep winter red, like a pomegranate seed held to the light." },
+    story: { ar: "دفء الأحمر في هدية لأول شتاء معًا.", en: "A deep red keepsake for your first winter together." },
+  },
+  {
+    month: { ar: "فبراير", en: "February" },
+    name: { ar: "الجمشت", en: "Amethyst" },
+    description: { ar: "قطرة بنفسجية تلتقط آخر ضوء من المساء.", en: "A violet drop that catches the last light of evening." },
+    story: { ar: "قطرة بنفسجية تذكّرك بأوّل ابتسامة.", en: "A violet drop to remember that very first smile." },
+  },
+  {
+    month: { ar: "مارس", en: "March" },
+    name: { ar: "الأكوامارين", en: "Aquamarine" },
+    description: { ar: "أزرق صافٍ يشبه الماء حين تلامسه شمس الصباح.", en: "Clear blue, like water touched by the morning sun." },
+    story: { ar: "بلون البحر، ذكرى لأول مرة لامست قدماه الماء.", en: "Sea blue for the first time those little toes touched the water." },
+  },
+  {
+    month: { ar: "أبريل", en: "April" },
+    name: { ar: "الألماس", en: "Diamond" },
+    description: { ar: "ومضة ضوء تتغيّر مع كلّ حركة صغيرة.", en: "A flash of light that shifts with every little movement." },
+    story: { ar: "بريق صغير يشبه لمعة عينيها حين تضحك.", en: "A little sparkle, like the light in her eyes when she laughs." },
+  },
+  {
+    month: { ar: "مايو", en: "May" },
+    name: { ar: "الزمرّد", en: "Emerald" },
+    description: { ar: "أخضر عميق، بلون أوّل ورقة تتفتّح في الربيع.", en: "A deep green that recalls the first unfurling leaf of spring." },
+    story: { ar: "هدية لمولود مايو بلون أوّل أوراق الربيع.", en: "A gift for a May baby, as green as the first leaves of spring." },
+  },
+  {
+    month: { ar: "يونيو", en: "June" },
+    name: { ar: "اللؤلؤ", en: "Pearl" },
+    description: { ar: "بريق ناعم يشبه ضوء القمر على صفحة الماء.", en: "A soft glow, like moonlight on still water." },
+    story: { ar: "لؤلؤة ناعمة لذكرى أوّل ليلة في البيت.", en: "A softly glowing pearl for that first night at home." },
+  },
+  {
+    month: { ar: "يوليو", en: "July" },
+    name: { ar: "الياقوت الأحمر", en: "Ruby" },
+    description: { ar: "أحمر دافئ، كخدّين تورّدا بعد أول ضحكة.", en: "A warm red, like cheeks flushed after a first laugh." },
+    story: { ar: "أحمر دافئ كخدّين تورّدا بعد أوّل ضحكة.", en: "Warm red, like cheeks flushed after a first laugh." },
+  },
+  {
+    month: { ar: "أغسطس", en: "August" },
+    name: { ar: "الزبرجد", en: "Peridot" },
+    description: { ar: "أخضر ذهبي، كضوء الصيف بين أوراق الشجر.", en: "Golden green, like summer light filtering through leaves." },
+    story: { ar: "لون الصيف في قطعة تروي حكاية خطواتها الأولى.", en: "A touch of summer to remember her very first steps." },
+  },
+  {
+    month: { ar: "سبتمبر", en: "September" },
+    name: { ar: "الياقوت الأزرق", en: "Sapphire" },
+    description: { ar: "أزرق ملكي، بلون السماء قبل ظهور أول نجمة.", en: "Royal blue, the colour of the sky just before the first star." },
+    story: { ar: "زرقة المساء لذكرى أوّل أغنية قبل النوم.", en: "Evening blue for the first lullaby you sang together." },
+  },
+  {
+    month: { ar: "أكتوبر", en: "October" },
+    name: { ar: "التورمالين الوردي", en: "Pink Tourmaline" },
+    description: { ar: "ورديّ رقيق يحمل دفء أوّل عناق.", en: "A gentle pink with the warmth of a first embrace." },
+    story: { ar: "ورديّ رقيق يحمل دفء أوّل عناق.", en: "A gentle pink with the warmth of a first embrace." },
+  },
+  {
+    month: { ar: "نوفمبر", en: "November" },
+    name: { ar: "السترين", en: "Citrine" },
+    description: { ar: "ذهبيّ يختزن دفء شمس الخريف.", en: "Honey gold that holds the warmth of the autumn sun." },
+    story: { ar: "لون العسل في هدية لذكرى أول شمعة.", en: "Honey gold to remember that first birthday candle." },
+  },
+  {
+    month: { ar: "ديسمبر", en: "December" },
+    name: { ar: "الفيروز", en: "Turquoise" },
+    description: { ar: "أزرق مخضرّ ترسم فيه العروق خريطة صغيرة.", en: "A blue-green stone traced with its own tiny map." },
+    story: { ar: "قطعة بلون البحر، تُنقش عليها حروف اسمه.", en: "A sea-blue keepsake with room for his initials." },
+  },
+] as const;
+
 export const translations = {
+  birthstone_collections: { ar: "مجموعات الميلاد", en: "Birthstone collections" },
+  birthstone_maison: { ar: "دار الأحجار", en: "The Gemstone Maison" },
+  birthstone_month: { ar: "حجر شهر", en: "Birthstone of" },
+  birthstone_hint: { ar: "اسحب لاختيار شهرك", en: "Drag to your month" },
+  birthstone_prev: { ar: "الشهر السابق", en: "Previous month" },
+  birthstone_next: { ar: "الشهر التالي", en: "Next month" },
+  birthstone_assignment: { ar: "شهر الميلاد", en: "Birth month" },
+  birthstone_regular: { ar: "مجموعة عادية", en: "Standard collection" },
+  birthstone_close: { ar: "إغلاق المعاينة", en: "Close preview" },
+  // Admin → Collections → birth months
+  birthstone_admin_tab: { ar: "أشهر الميلاد", en: "Birth months" },
+  birthstone_admin_help: {
+    ar: "العين تُظهر الشهر للزبائن أو تُخفيه، والقلم يعدّل اسمه وجمله وصورته. لإضافة منتجات إلى شهر، احفظه من القلم أولًا، ثم اختره في خانة «المجموعة» داخل المنتج.",
+    en: "The eye shows or hides a month, and the pencil edits its name, sentences and photo. To add products to a month, save it from the pencil first, then choose it under “Collection” in the product.",
+  },
+  birthstone_admin_hint: {
+    ar: "الصورة لبطاقة الشهر في صفحة المجموعات. أما الرئيسية فتعرض دائمًا صورة الحجر نفسه.",
+    en: "The photo is for the month's card on the Collections page. The homepage always shows the gemstone itself.",
+  },
+  birthstone_shown: { ar: "شهرًا ظاهرة للزبائن", en: "months visible to customers" },
+  birthstone_hidden: { ar: "مخفي", en: "Hidden" },
+  birthstone_show: { ar: "إظهار", en: "Show" },
+  birthstone_hide: { ar: "إخفاء", en: "Hide" },
+  birthstone_edit: { ar: "تعديل شهر", en: "Edit" },
+  birthstone_card_line: { ar: "جملة البطاقة", en: "Card sentence" },
+  birthstone_home_line: { ar: "جملة الرئيسية", en: "Homepage sentence" },
+  birthstone_no_products: {
+    ar: "بلا منتجات نشطة، فلا يظهر رابط إليها",
+    en: "No active products, so customers see no link",
+  },
+  birthstone_visible: { ar: "ظاهر للزبائن", en: "Visible to customers" },
+  birthstone_visible_help: {
+    ar: "في الرئيسية وصفحة المجموعات. إخفاؤه لا يُخفي منتجاته من المتجر.",
+    en: "On the homepage and the Collections page. Hiding it keeps its products in the shop.",
+  },
+  birthstone_delete_note: {
+    ar: "يبقى الشهر نفسه ظاهرًا للزبائن بصورته الأصلية. لإخفائه استخدم العين.",
+    en: "The month itself stays visible to customers with its original photo. Use the eye to hide it.",
+  },
   // Common
   brand: { ar: "مشاعر", en: "Mashaer" },
   brandFull: { ar: "مجوهرات مشاعر", en: "Mashaer Jewellery" },
@@ -725,6 +839,10 @@ export const translations = {
   checkout_price_changed: {
     ar: "تغيّرت أسعار بعض المنتجات وحدّثنا سلتك — يرجى المراجعة والمحاولة مجددًا.",
     en: "Some prices changed and we updated your cart — please review and try again.",
+  },
+  checkout_offer_changed: {
+    ar: "تغيّر عرضك الخاص. راجع تفاصيله وسعره قبل المتابعة.",
+    en: "Your private offer has changed. Please review its details and price before continuing.",
   },
   checkout_offer_removed: {
     ar: "عرض «{name}» لم يعد متاحًا، فأزلناه من السلة. افتح رابط العرض لمعرفة حالته.",

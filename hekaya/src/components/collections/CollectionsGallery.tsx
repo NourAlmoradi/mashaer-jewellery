@@ -6,6 +6,9 @@ import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
+import { isBirthstone, type MonthSetup } from "@/lib/birthstones";
+import { useMonths } from "@/lib/useMonths";
+import { VelvetGallery } from "@/components/birthstones/VelvetGallery";
 import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { useCatalogStore } from "@/stores/catalog.store";
 import { PlaceholderJewel } from "@/components/ui/PlaceholderJewel";
@@ -13,18 +16,39 @@ import { FloralPattern } from "@/components/ui/FloralPattern";
 import { Reveal } from "@/components/ui/Reveal";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+import type { Collection } from "@/types";
 
 const GRID = "mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3";
 
-export function CollectionsGallery() {
+export function CollectionsGallery({ setup }: { setup: MonthSetup }) {
+  const collections = useCollections().filter((collection) => !isBirthstone(collection));
+  const months = useMonths(setup);
+  const state = useCatalogState();
+  const alone = months.length === 0;
+
+  return (
+    <>
+      {!alone && <VelvetGallery months={months} />}
+      {(alone || state !== "ready" || collections.length > 0) && (
+        <StandardCollections collections={collections} alone={alone} />
+      )}
+    </>
+  );
+}
+
+/** `alone`: the admin has hidden every birth month, so this is the whole page. */
+function StandardCollections({ collections, alone }: { collections: Collection[]; alone: boolean }) {
   const { t, tx, dir } = useT();
-  const collections = useCollections();
   const products = useProducts();
   const state = useCatalogState();
   const refresh = useCatalogStore((s) => s.refresh);
+  const Title = alone ? "h1" : "h2";
 
   return (
-    <div className="relative overflow-hidden bg-gradient-to-b from-[var(--color-cream)] via-white to-[var(--color-cream)]">
+    <div
+      id="collections"
+      className="relative scroll-mt-[72px] overflow-hidden bg-gradient-to-b from-[var(--color-cream)] via-white to-[var(--color-cream)]"
+    >
       <FloralPattern
         className="absolute top-10 ltr:right-0 rtl:left-0 h-[360px] w-[360px]"
         opacity={0.05}
@@ -39,9 +63,9 @@ export function CollectionsGallery() {
         {/* Page header */}
         <Reveal className="mx-auto mb-12 flex max-w-2xl flex-col items-center gap-3 text-center sm:mb-16">
           <span className="eyebrow">{t("collections_page_eyebrow")}</span>
-          <h1 className="fs-display-lg font-display font-semibold">
+          <Title className="fs-display-lg font-display font-semibold">
             {t("collections_page_title")}
-          </h1>
+          </Title>
           <div className="divider-gold w-20" />
           <p className="text-[var(--color-ink-muted)]">
             {t("collections_page_sub")}
@@ -72,7 +96,7 @@ export function CollectionsGallery() {
               return (
                 <Reveal key={c.id} delay={baseDelay} className="group">
                   <Link
-                    href={`/products?collection=${c.id}`}
+                    href={`/products?collection=${encodeURIComponent(c.id)}`}
                     className="relative block h-[420px] w-full overflow-hidden rounded-3xl shadow-[0_10px_40px_-18px_rgba(26,18,7,0.35)] ring-1 ring-[var(--color-blush-deep)]/30 transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_25px_60px_-15px_rgba(168,133,63,0.45)] hover:ring-[var(--color-primary)]/60"
                   >
                     {/* Image — slow CSS zoom-in (decorative, SSR-safe) */}

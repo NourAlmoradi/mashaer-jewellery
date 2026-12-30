@@ -51,6 +51,7 @@ export default function CheckoutClient() {
   const setQrChoice = useCartStore((s) => s.setQrChoice);
   const clear = useCartStore((s) => s.clear);
   const reconcilePrices = useCartStore((s) => s.reconcilePrices);
+  const updateOffers = useCartStore((s) => s.updateOffers);
   const removeUnavailable = useCartStore((s) => s.removeUnavailable);
   const addOrder = useOrdersStore((s) => s.addOrder);
   const { user } = useAuth();
@@ -88,6 +89,7 @@ export default function CheckoutClient() {
   const [placed, setPlaced] = useState(false); // guard: order submitted, cart cleared
   // Set when cart line prices were bumped to match the live catalog (H6).
   const [priceNotice, setPriceNotice] = useState(false);
+  const [offerNotice, setOfferNotice] = useState(false);
   // Inline validation errors for step 1 (M12).
   const [errors, setErrors] = useState<{ email?: string; phone?: string }>({});
 
@@ -139,8 +141,8 @@ export default function CheckoutClient() {
     [removeUnavailable, reconcilePrices, t, locale],
   );
 
-  // The same for private offers: a closed one leaves the cart, a renewed one takes its new
-  // price. False when they could not be read, and then the cart is left as it is.
+  // The same for private offers: a closed one leaves the cart, a renewed one takes its new price,
+  // details and photo. False when they could not be read, and then the cart is left as it is.
   const reconcileOffers = useCallback(async (): Promise<boolean> => {
     const tokens = useCartStore.getState().items.flatMap((i) => offerTokenOf(i.productId) ?? []);
     if (tokens.length === 0) return true;
@@ -154,12 +156,12 @@ export default function CheckoutClient() {
       const removed = removeUnavailable((id) => offerOf(id) === undefined || offerOf(id)?.state === "open");
       for (const line of removed)
         toast.warning(t("checkout_offer_removed").replace("{name}", line.name[locale]));
-      if (reconcilePrices((id) => offerOf(id)?.price) > 0) setPriceNotice(true);
+      if (updateOffers(offerOf) > 0) setOfferNotice(true);
       return true;
     } catch {
       return false;
     }
-  }, [removeUnavailable, reconcilePrices, t, locale]);
+  }, [removeUnavailable, updateOffers, t, locale]);
 
   useEffect(() => {
     void reconcileOffers();
@@ -280,6 +282,16 @@ export default function CheckoutClient() {
       return;
     }
     setPlacing(true);
+    // place_order compares only an offer's price, so its details and photo are checked here.
+    const read = await reconcileOffers();
+    if (!read || useCartStore.getState().items !== items) {
+      setPlacing(false);
+      if (read) {
+        setStep(2);
+        window.scrollTo({ top: 0 });
+      } else toast.error(t("checkout_failed"));
+      return;
+    }
     const orderItems: OrderItem[] = items.map((i) => ({
       productId: i.productId,
       name: i.name,
@@ -423,6 +435,11 @@ export default function CheckoutClient() {
             {locale === "ar"
               ? "تم تحديث أسعار بعض المنتجات لتطابق الكتالوج الحالي. يرجى مراجعة الإجمالي قبل المتابعة."
               : "Some prices were updated to match the current catalogue. Please review your total before continuing."}
+          </div>
+        )}
+        {offerNotice && (
+          <div className="mx-auto mb-6 max-w-xl rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
+            {t("checkout_offer_changed")}
           </div>
         )}
 
@@ -578,7 +595,7 @@ export default function CheckoutClient() {
                     return (
                       <li
                         key={`${item.productId}-${item.variationId ?? ""}`}
-                        className="flex items-center gap-4 py-4"
+                        className={cn("flex gap-4 py-4", item.details ? "items-start" : "items-center")}
                       >
                         {/* Thumbnail */}
                         <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#f5f0ea]">
@@ -603,6 +620,11 @@ export default function CheckoutClient() {
                             {item.variationLabel?.[locale]} ·{" "}
                             {locale === "ar" ? "الكمية" : "Qty"} {item.qty}
                           </p>
+                          {item.details && (
+                            <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-6 text-gray-500">
+                              {item.details}
+                            </p>
+                          )}
                         </div>
                         <span className="shrink-0 text-sm font-semibold text-gray-900">
                           {formatPrice(item.price * item.qty, locale)}

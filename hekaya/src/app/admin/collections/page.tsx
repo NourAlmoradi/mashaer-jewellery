@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -14,15 +14,25 @@ import {
   Eye,
   EyeOff,
   Upload,
+  Gem,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/useT";
 import { catalogFreshness, useCatalogStore } from "@/stores/catalog.store";
+import { settingsFreshness, useAdminSettings, type MonthChange } from "@/stores/adminSettings.store";
 import { EVERY_RETURN, useFreshness } from "@/lib/freshness";
 import { useCollections } from "@/lib/useCollections";
+import {
+  birthstones,
+  isBirthstone,
+  monthEditions,
+  type MonthEdition,
+} from "@/lib/birthstones";
 import { useCatalogState, useProducts } from "@/lib/useProducts";
 import { PlaceholderJewel } from "@/components/ui/PlaceholderJewel";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
+import { BirthMonths } from "@/components/admin/BirthMonths";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -31,16 +41,47 @@ import {
   uploadCollectionImage,
   deleteImagesByUrl,
 } from "@/lib/supabase/storage";
-import type { Collection } from "@/types";
+import type { Bilingual, Collection } from "@/types";
 
 const DEFAULT_TONE = "#e8dfcc";
 
+type TabId = "collections" | "months";
+
+/** The modal's draft. A birth month's homepage sentence is saved in the settings, not in its collection. */
+type Draft = Collection & {
+  story: Bilingual;
+  /** The month's saved values when they were put in the form. Only what differs from them is saved. */
+  opened: { visible: boolean; story: Bilingual };
+};
+
+const openedMonth = (month?: MonthEdition): Draft["opened"] => ({
+  visible: month?.visible ?? true,
+  story: month?.story ?? { ar: "", en: "" },
+});
+
+/** Drops the server's copy of the months, so the next visitor's page has what was just saved. */
+const refreshMonthPages = () =>
+  void fetch("/api/admin/months", { method: "POST", keepalive: true }).catch(() => {});
+
 export default function AdminCollections() {
-  const { t, locale } = useT();
+  const { t, tx, locale } = useT();
   const collections = useCollections({ includeInactive: true });
   const allProducts = useProducts();
   const state = useCatalogState();
   useFreshness(catalogFreshness, EVERY_RETURN, true);
+  useFreshness(settingsFreshness, EVERY_RETURN, true);
+  const birthstoneSettings = useAdminSettings((s) => s.birthstones);
+  const settingsLoaded = useAdminSettings((s) => s.loaded);
+  const settingsFailed = useAdminSettings((s) => s.failed);
+  const refreshSettings = useAdminSettings((s) => s.refresh);
+  const setMonth = useAdminSettings((s) => s.setMonth);
+  const months = useMemo(
+    () => monthEditions(collections, allProducts, birthstoneSettings),
+    [collections, allProducts, birthstoneSettings],
+  );
+  const regular = useMemo(() => collections.filter((c) => !isBirthstone(c)), [collections]);
+  const monthsReady = state === "ready" && settingsLoaded;
+  const [tab, setTab] = useState<TabId>("collections");
   const saveCollection = useCatalogStore((s) => s.saveCollection);
   const reorderCollections = useCatalogStore((s) => s.reorderCollections);
   const deleteCollectionCascade = useCatalogStore(
@@ -51,13 +92,17 @@ export default function AdminCollections() {
   const [deleting, setDeleting] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
 
-  const [editing, setEditing] = useState<Collection | null>(null);
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savingMonth, setSavingMonth] = useState(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // The image saved when the modal opened — used to avoid orphaning storage
   // objects when the admin replaces/removes an image or cancels the modal.
   const [origImage, setOrigImage] = useState<string | undefined>(undefined);
   const [imgBusy, setImgBusy] = useState(false);
+  // Changes when the form closes: an upload that ends after that must not reach the next collection.
+  const form = useRef(0);
   const [migrating, setMigrating] = useState(false);
   // Blocks the arrows while a reorder is in flight: a second click would
   // compute its swap from the pre-refresh list and undo the first.
@@ -66,25 +111,29 @@ export default function AdminCollections() {
   // `useCollections` already returns the list ordered by sortOrder.
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return collections;
-    return collections.filter(
+    if (!q) return regular;
+    return regular.filter(
       (c) =>
         c.name.en.toLowerCase().includes(q) ||
         c.name.ar.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q),
     );
-  }, [collections, query]);
+  }, [regular, query]);
 
   const productCount = (id: string) =>
     allProducts.filter((p) => p.collection === id).length;
 
-  const openNew = () => {
+  const openNew = (month?: MonthEdition) => {
+    const opened = openedMonth(month);
     setEditing({
       id: "",
-      name: { ar: "", en: "" },
-      description: { ar: "", en: "" },
+      slug: month?.slug,
+      name: month?.name ?? { ar: "", en: "" },
+      description: month?.description ?? { ar: "", en: "" },
+      story: opened.story,
+      opened,
       tone: DEFAULT_TONE,
-      isActive: true,
+      isActive: opened.visible,
       // One past the highest position in use — `collections.length` collides
       // with an existing row after a delete.
       sortOrder: collections.reduce((m, c) => Math.max(m, c.sortOrder), -1) + 1,
@@ -95,22 +144,78 @@ export default function AdminCollections() {
   };
 
   const openEdit = (c: Collection) => {
-    setEditing({ ...c });
+    const month = months.find((m) => m.slug === c.slug);
+    const opened = openedMonth(month);
+    setEditing({
+      ...c,
+      isActive: month?.visible ?? c.isActive,
+      story: opened.story,
+      opened,
+    });
     setOrigImage(c.image);
     setOpen(true);
+  };
+
+  /** A month gets its collection the first time it is saved. */
+  const openMonth = (month: MonthEdition) => {
+    const linked = collections.find((c) => c.slug === month.slug);
+    if (linked) openEdit(linked);
+    else openNew(month);
   };
 
   const isExisting = editing
     ? collections.some((c) => c.id === editing.id)
     : false;
+  /** The birth month the modal's collection belongs to, if any. */
+  const editingMonth = months.find((m) => m.slug === editing?.slug);
+  /** What customers read where the month's own text is left blank. */
+  const originalMonth = birthstones.find((stone) => stone.slug === editing?.slug);
+  const descriptionLabel = editingMonth
+    ? t("birthstone_card_line")
+    : locale === "ar"
+      ? "الوصف"
+      : "Description";
+  const photoShape = editingMonth ? "aspect-[1838/856]" : "aspect-[16/9]";
+
+  function assignMonth(slug: string) {
+    if (!editing) return;
+    const original = collections.find((c) => c.id === editing.id);
+    const previous = birthstones.find((stone) => stone.slug === editing.slug);
+    const next = birthstones.find((stone) => stone.slug === slug);
+    const field = (key: "name" | "description", lang: "ar" | "en") => {
+      const value = editing[key][lang];
+      if (value.trim() && value !== previous?.[key][lang]) return value;
+      return next?.[key][lang] ?? original?.[key][lang] ?? "";
+    };
+    const month = months.find((m) => m.slug === slug);
+    const opened = openedMonth(month);
+    const story = (lang: "ar" | "en") => {
+      const value = editing.story[lang];
+      return value.trim() && value !== editing.opened.story[lang] ? value : opened.story[lang];
+    };
+    setEditing({
+      ...editing,
+      slug: next?.slug ?? (original && !isBirthstone(original) ? original.slug : undefined),
+      name: { ar: field("name", "ar"), en: field("name", "en") },
+      description: { ar: field("description", "ar"), en: field("description", "en") },
+      story: { ar: story("ar"), en: story("en") },
+      opened,
+      isActive: month?.visible ?? original?.isActive ?? true,
+    });
+  }
 
   // Validate + downscale, upload to Storage, store the public URL (not base64).
   const onPickImage = async (file: File | undefined) => {
     if (!file || !editing) return;
+    const opened = form.current;
     setImgBusy(true);
     try {
       const blob = await prepareImage(file, { maxDim: 1600, quality: 0.9 });
       const url = await uploadCollectionImage(createClient(), blob);
+      if (form.current !== opened) {
+        void deleteImagesByUrl(createClient(), [url]).catch(() => {});
+        return;
+      }
       // If we're replacing an unsaved upload, delete the previous one.
       const prev = editing.image;
       if (prev && prev !== origImage) {
@@ -134,7 +239,7 @@ export default function AdminCollections() {
         );
       }
     } finally {
-      setImgBusy(false);
+      if (form.current === opened) setImgBusy(false);
     }
   };
 
@@ -150,11 +255,42 @@ export default function AdminCollections() {
   // Cancel the modal, deleting any freshly-uploaded (unsaved) image so it isn't
   // orphaned in Storage (the product-images bucket has no sweep).
   const closeModal = () => {
+    // The save in flight is about to use that image.
+    if (saving) return;
     if (editing?.image && editing.image !== origImage) {
       void deleteImagesByUrl(createClient(), [editing.image]).catch(() => {});
     }
+    hideForm();
+  };
+
+  const hideForm = () => {
+    form.current++;
+    setImgBusy(false);
     setOpen(false);
     setEditing(null);
+  };
+
+  /** Writes only what the admin changed, so a month saved for its photo leaves the settings alone. */
+  const saveMonth = async (slug: string, { isActive, story, opened }: Draft) => {
+    const change: MonthChange = {};
+    if (isActive !== opened.visible) change.visible = isActive;
+    if (story.ar !== opened.story.ar || story.en !== opened.story.en) change.story = story;
+    if (Object.keys(change).length === 0) return;
+    await setMonth(slug, change);
+    // The form stays open if the collection then fails to save: the next try compares with what is saved now.
+    setEditing((draft) => draft && { ...draft, opened: { visible: isActive, story } });
+  };
+
+  const toggleMonth = async (month: MonthEdition) => {
+    setSavingMonth(true);
+    try {
+      await setMonth(month.slug, { visible: !month.visible });
+      refreshMonthPages();
+    } catch {
+      toast.error(locale === "ar" ? "تعذّر التحديث" : "Could not update");
+    } finally {
+      setSavingMonth(false);
+    }
   };
 
   const save = async () => {
@@ -163,18 +299,25 @@ export default function AdminCollections() {
       toast.error(locale === "ar" ? "أكمل الاسم" : "Name is required");
       return;
     }
+    setSaving(true);
     try {
-      await saveCollection(editing, !isExisting);
+      if (editingMonth) await saveMonth(editingMonth.slug, editing);
+      // A month is hidden through the settings alone: its collection stays active, ready for when it is shown again.
+      await saveCollection(editingMonth ? { ...editing, isActive: true } : editing, !isExisting);
     } catch {
       toast.error(locale === "ar" ? "تعذّر الحفظ" : "Could not save");
       return;
+    } finally {
+      setSaving(false);
     }
     // A replaced saved image is now unreferenced — remove it from Storage.
     if (origImage && origImage !== editing.image) {
       void deleteImagesByUrl(createClient(), [origImage]).catch(() => {});
     }
-    setOpen(false);
-    setEditing(null);
+    refreshMonthPages();
+    hideForm();
+    // Picking or clearing the birth month moves the collection to the other tab.
+    setTab(editingMonth ? "months" : "collections");
     toast.success(locale === "ar" ? "تم الحفظ" : "Saved");
   };
 
@@ -221,6 +364,7 @@ export default function AdminCollections() {
     setDeleting(true);
     try {
       const count = await deleteCollectionCascade(c.id);
+      refreshMonthPages();
       toast.success(
         count > 0
           ? locale === "ar"
@@ -241,10 +385,10 @@ export default function AdminCollections() {
   // Move a collection one slot up or down. `reorderCollections` renumbers the
   // whole array 0..n-1, which also collapses any duplicate sortOrder values.
   const move = async (id: string, dir: -1 | 1) => {
-    const i = collections.findIndex((c) => c.id === id);
+    const i = regular.findIndex((c) => c.id === id);
     const j = i + dir;
-    if (i < 0 || j < 0 || j >= collections.length) return;
-    const next = [...collections];
+    if (i < 0 || j < 0 || j >= regular.length) return;
+    const next = [...regular];
     [next[i], next[j]] = [next[j], next[i]];
     setReordering(true);
     try {
@@ -264,6 +408,15 @@ export default function AdminCollections() {
     }
   };
 
+  const tabs: {
+    id: TabId;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: "collections", label: locale === "ar" ? "المجموعات" : "Collections", Icon: Layers },
+    { id: "months", label: t("birthstone_admin_tab"), Icon: Gem },
+  ];
+
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -272,8 +425,11 @@ export default function AdminCollections() {
             {locale === "ar" ? "المجموعات" : "Collections"}
           </h1>
           <p className="mt-1 min-h-5 text-sm text-white/50">
-            {state === "ready" &&
-              `${collections.length} ${locale === "ar" ? "مجموعة" : "collections"}`}
+            {tab === "collections"
+              ? state === "ready" &&
+                `${regular.length} ${locale === "ar" ? "مجموعة" : "collections"}`
+              : monthsReady &&
+                `${months.filter((m) => m.visible).length} ${locale === "ar" ? "من" : "of"} ${months.length} ${t("birthstone_shown")}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -298,17 +454,60 @@ export default function AdminCollections() {
                   : `Migrate images (${base64Count})`}
             </button>
           )}
-          <button
-            onClick={openNew}
-            className="inline-flex items-center gap-2 rounded-md bg-[#c9a96e] px-5 py-2.5 text-sm font-semibold text-[#1a1a1a] shadow-[0_4px_14px_rgba(201,169,110,0.25)] transition hover:bg-[#b8944d]"
-          >
-            <Plus className="h-4 w-4" />
-            {locale === "ar" ? "إضافة مجموعة" : "Add Collection"}
-          </button>
+          {tab === "collections" && (
+            <button
+              onClick={() => openNew()}
+              className="inline-flex items-center gap-2 rounded-md bg-[#c9a96e] px-5 py-2.5 text-sm font-semibold text-[#1a1a1a] shadow-[0_4px_14px_rgba(201,169,110,0.25)] transition hover:bg-[#b8944d]"
+            >
+              <Plus className="h-4 w-4" />
+              {locale === "ar" ? "إضافة مجموعة" : "Add Collection"}
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="mt-6 max-w-md">
+      <div className="mt-6 flex flex-wrap gap-1 border-b border-white/10">
+        {tabs.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            onClick={() => setTab(id)}
+            aria-pressed={tab === id}
+            className={cn(
+              "inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition",
+              tab === id
+                ? "border-[#c9a96e] text-[#c9a96e]"
+                : "border-transparent text-white/50 hover:text-white",
+            )}
+          >
+            <Icon className="h-4 w-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "months" && settingsFailed && (
+        <LoadFailed dark className="mt-6" onRetry={refreshSettings} body={t("settings_load_failed")} />
+      )}
+      {tab === "months" && !settingsFailed && state !== "failed" && !monthsReady && (
+        <SkeletonGroup dark className="mt-6 grid gap-4 xl:grid-cols-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-36 rounded-xl" />
+          ))}
+        </SkeletonGroup>
+      )}
+      {tab === "months" && monthsReady && (
+        <BirthMonths
+          months={months}
+          collections={collections}
+          products={allProducts}
+          busy={savingMonth}
+          onToggle={toggleMonth}
+          onEdit={openMonth}
+          onDelete={setPendingDelete}
+        />
+      )}
+
+      <div className={cn("mt-6 max-w-md", tab !== "collections" && "hidden")}>
         <div className="relative">
           <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
           <input
@@ -320,7 +519,12 @@ export default function AdminCollections() {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        className={cn(
+          "mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3",
+          tab !== "collections" && "hidden",
+        )}
+      >
         {filtered.map((c, i) => {
           const count = productCount(c.id);
           return (
@@ -496,13 +700,15 @@ export default function AdminCollections() {
             >
               <div className="flex items-center justify-between border-b border-white/5 px-6 py-5">
                 <h3 className="font-display text-2xl font-semibold">
-                  {isExisting
-                    ? locale === "ar"
-                      ? "تعديل المجموعة"
-                      : "Edit Collection"
-                    : locale === "ar"
-                      ? "إضافة مجموعة"
-                      : "Add Collection"}
+                  {editingMonth
+                    ? `${t("birthstone_edit")} ${tx(editingMonth.month)}`
+                    : isExisting
+                      ? locale === "ar"
+                        ? "تعديل المجموعة"
+                        : "Edit Collection"
+                      : locale === "ar"
+                        ? "إضافة مجموعة"
+                        : "Add Collection"}
                 </h3>
                 <button
                   onClick={closeModal}
@@ -513,6 +719,28 @@ export default function AdminCollections() {
               </div>
 
               <div className="grid gap-4 overflow-y-auto px-6 py-5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label htmlFor="birth-month" className="mb-1.5 block text-xs font-semibold text-white/70">
+                    {t("birthstone_assignment")}
+                  </label>
+                  <select
+                    id="birth-month"
+                    value={isBirthstone(editing) ? editing.slug : ""}
+                    onChange={(event) => assignMonth(event.target.value)}
+                    className="w-full rounded-md border border-white/10 bg-[#0a0a0a] px-3 py-2.5 text-sm text-white"
+                  >
+                    <option value="">{t("birthstone_regular")}</option>
+                    {birthstones.map((stone) => (
+                      <option
+                        key={stone.slug}
+                        value={stone.slug}
+                        disabled={collections.some((c) => c.id !== editing.id && c.slug === stone.slug)}
+                      >
+                        {stone.number} · {stone.month[locale]} — {stone.name[locale]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <Field
                   label={locale === "ar" ? "الاسم (عربي)" : "Name (AR)"}
                   value={editing.name.ar}
@@ -534,45 +762,40 @@ export default function AdminCollections() {
                   }
                 />
 
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-white/50">
-                    {locale === "ar" ? "الوصف (عربي)" : "Description (AR)"}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editing.description.ar}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        description: {
-                          ...editing.description,
-                          ar: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full rounded-md border border-white/10 bg-[#0a0a0a] px-3 py-2.5 text-sm text-white focus:border-[#c9a96e]/40 focus:outline-none"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-white/50">
-                    {locale === "ar" ? "الوصف (إنجليزي)" : "Description (EN)"}
-                  </label>
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    value={editing.description.en}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        description: {
-                          ...editing.description,
-                          en: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full rounded-md border border-white/10 bg-[#0a0a0a] px-3 py-2.5 text-sm text-white focus:border-[#c9a96e]/40 focus:outline-none"
-                  />
-                </div>
+                <Area
+                  label={`${descriptionLabel} ${locale === "ar" ? "(عربي)" : "(AR)"}`}
+                  value={editing.description.ar}
+                  placeholder={originalMonth?.description.ar}
+                  onChange={(ar) =>
+                    setEditing({ ...editing, description: { ...editing.description, ar } })
+                  }
+                />
+                <Area
+                  dir="ltr"
+                  label={`${descriptionLabel} ${locale === "ar" ? "(إنجليزي)" : "(EN)"}`}
+                  value={editing.description.en}
+                  placeholder={originalMonth?.description.en}
+                  onChange={(en) =>
+                    setEditing({ ...editing, description: { ...editing.description, en } })
+                  }
+                />
+                {editingMonth && (
+                  <>
+                    <Area
+                      label={`${t("birthstone_home_line")} ${locale === "ar" ? "(عربي)" : "(AR)"}`}
+                      value={editing.story.ar}
+                      placeholder={originalMonth?.story.ar}
+                      onChange={(ar) => setEditing({ ...editing, story: { ...editing.story, ar } })}
+                    />
+                    <Area
+                      dir="ltr"
+                      label={`${t("birthstone_home_line")} ${locale === "ar" ? "(إنجليزي)" : "(EN)"}`}
+                      value={editing.story.en}
+                      placeholder={originalMonth?.story.en}
+                      onChange={(en) => setEditing({ ...editing, story: { ...editing.story, en } })}
+                    />
+                  </>
+                )}
 
                 {/* Image upload */}
                 <div className="sm:col-span-2">
@@ -585,7 +808,7 @@ export default function AdminCollections() {
                       <img
                         src={editing.image}
                         alt=""
-                        className="aspect-[16/9] w-full object-cover"
+                        className={cn(photoShape, "w-full object-cover")}
                       />
                       {imgBusy && (
                         <div className="absolute inset-0 grid place-items-center bg-black/50">
@@ -620,7 +843,8 @@ export default function AdminCollections() {
                   ) : (
                     <label
                       className={cn(
-                        "flex aspect-[16/9] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-[#0a0a0a] text-sm text-white/60 transition hover:border-[#c9a96e]/50 hover:text-white",
+                        "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-[#0a0a0a] text-sm text-white/60 transition hover:border-[#c9a96e]/50 hover:text-white",
+                        photoShape,
                         imgBusy ? "cursor-wait opacity-60" : "cursor-pointer",
                       )}
                     >
@@ -634,8 +858,8 @@ export default function AdminCollections() {
                           </span>
                           <span className="text-[11px] text-white/40">
                             {locale === "ar"
-                              ? "يفضل بأبعاد أفقية (16:9)"
-                              : "Wide / landscape (16:9) recommended"}
+                              ? `يفضل بأبعاد أفقية (${editingMonth ? "2.15:1" : "16:9"})`
+                              : `Wide / landscape (${editingMonth ? "2.15:1" : "16:9"}) recommended`}
                           </span>
                         </>
                       )}
@@ -651,6 +875,9 @@ export default function AdminCollections() {
                       />
                     </label>
                   )}
+                  {editingMonth && (
+                    <p className="mt-2 text-xs leading-6 text-white/65">{t("birthstone_admin_hint")}</p>
+                  )}
                 </div>
 
                 {/* Active toggle */}
@@ -658,12 +885,18 @@ export default function AdminCollections() {
                   <label className="flex cursor-pointer items-center justify-between rounded-md border border-white/10 bg-[#0a0a0a] px-4 py-3">
                     <div>
                       <p className="text-sm font-semibold text-white">
-                        {locale === "ar" ? "نشطة" : "Active"}
+                        {editingMonth
+                          ? t("birthstone_visible")
+                          : locale === "ar"
+                            ? "نشطة"
+                            : "Active"}
                       </p>
                       <p className="mt-0.5 text-xs text-white/50">
-                        {locale === "ar"
-                          ? "تظهر للعملاء على الصفحة الرئيسية والمتجر."
-                          : "Visible to customers on the storefront."}
+                        {editingMonth
+                          ? t("birthstone_visible_help")
+                          : locale === "ar"
+                            ? "تظهر للعملاء على الصفحة الرئيسية والمتجر."
+                            : "Visible to customers on the storefront."}
                       </p>
                     </div>
                     <input
@@ -690,7 +923,8 @@ export default function AdminCollections() {
                 </button>
                 <button
                   onClick={save}
-                  className="rounded-md bg-[#c9a96e] px-5 py-2 text-sm font-semibold text-[#1a1a1a] hover:bg-[#b8944d]"
+                  disabled={imgBusy || saving}
+                  className="rounded-md bg-[#c9a96e] px-5 py-2 text-sm font-semibold text-[#1a1a1a] hover:bg-[#b8944d] disabled:opacity-60"
                 >
                   {locale === "ar" ? "حفظ" : "Save"}
                 </button>
@@ -705,13 +939,16 @@ export default function AdminCollections() {
         busy={deleting}
         title={t("confirm_delete_title")}
         message={
-          pendingDelete && linkedCount(pendingDelete) > 0
+          (pendingDelete && linkedCount(pendingDelete) > 0
             ? locale === "ar"
               ? `سيتم حذف المجموعة و‏${linkedCount(pendingDelete)} منتج مرتبط بها نهائيًا. لا يمكن التراجع.`
               : `This permanently deletes the collection and ${linkedCount(pendingDelete)} linked product${linkedCount(pendingDelete) > 1 ? "s" : ""}. This cannot be undone.`
             : locale === "ar"
               ? "سيتم حذف المجموعة نهائيًا. لا يمكن التراجع."
-              : "This permanently deletes the collection. This cannot be undone."
+              : "This permanently deletes the collection. This cannot be undone.") +
+          (months.some((m) => m.visible && m.slug === pendingDelete?.slug)
+            ? ` ${t("birthstone_delete_note")}`
+            : "")
         }
         onConfirm={confirmRemove}
         onCancel={() => setPendingDelete(null)}
@@ -755,5 +992,35 @@ function Field({
         className="w-full rounded-md border border-white/10 bg-[#0a0a0a] px-3 py-2.5 text-sm text-white focus:border-[#c9a96e]/40 focus:outline-none"
       />
     </div>
+  );
+}
+
+function Area({
+  label,
+  value,
+  placeholder,
+  dir,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  dir?: "ltr";
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="block sm:col-span-2">
+      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-white/50">
+        {label}
+      </span>
+      <textarea
+        rows={2}
+        dir={dir}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-md border border-white/10 bg-[#0a0a0a] px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-[#c9a96e]/40 focus:outline-none"
+      />
+    </label>
   );
 }

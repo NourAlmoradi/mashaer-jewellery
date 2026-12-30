@@ -3,6 +3,8 @@
 import { create } from "zustand";
 import { createClient } from "@/lib/supabase/client";
 import { HOURLY, registerFreshness, type FreshnessSource } from "@/lib/freshness";
+import type { BirthstoneSettings } from "@/lib/birthstones";
+import type { Bilingual } from "@/types";
 
 export type AdminStoreInfo = {
   email: string;
@@ -27,8 +29,9 @@ export type AdminShipping = {
 export type AdminSettingsState = {
   store: AdminStoreInfo;
   shipping: AdminShipping;
+  birthstones: BirthstoneSettings;
   loaded: boolean;
-  /** The first read failed: `store` and `shipping` are the defaults, not the saved row. */
+  /** The first read failed: the values are the defaults, not the saved row. */
   failed: boolean;
   /** When the settings were last read successfully. */
   loadedAt: number | null;
@@ -36,11 +39,18 @@ export type AdminSettingsState = {
   load: () => Promise<void>;
   /** Always read the row. */
   refresh: () => Promise<void>;
-  /** Writes the whole row, so it throws before writing while the saved row has not been read. */
+  /** Throws before writing while the saved row has not been read: it would save the defaults. */
   setStore: (s: Partial<AdminStoreInfo>) => Promise<void>;
-  /** Writes the whole row, so it throws before writing while the saved row has not been read. */
+  /** Throws before writing while the saved row has not been read: it would save the defaults. */
   setShipping: (sh: Partial<AdminShipping>) => Promise<void>;
+  /** Throws before writing while the saved row has not been read: it would save the defaults. */
+  setMonth: (slug: string, change: MonthChange) => Promise<void>;
 };
+
+/** What is left out stays as it is saved. */
+export type MonthChange = { visible?: boolean; story?: Bilingual };
+
+type SettingsData = Pick<AdminSettingsState, "store" | "shipping" | "birthstones">;
 
 /**
  * Contact fields default to EMPTY, not to sample values.
@@ -51,7 +61,7 @@ export type AdminSettingsState = {
  * consumer now hides the affordance when its value is blank, so a channel
  * appears only once the owner has actually set it in Admin → Settings.
  */
-const defaults: Pick<AdminSettingsState, "store" | "shipping"> = {
+const defaults: SettingsData = {
   store: {
     email: "",
     phone: "",
@@ -69,18 +79,41 @@ const defaults: Pick<AdminSettingsState, "store" | "shipping"> = {
     rasAlKhaimah: 25,
     fujairah: 25,
   },
+  birthstones: { hidden: [], stories: {} },
 };
 
-type SettingsData = Pick<AdminSettingsState, "store" | "shipping">;
+/** Counts the start and the end of every write, so a read that overlaps one is known to be old. */
+let writes = 0;
 
-/** Persist the current store + shipping to the single admin_settings row. */
-async function persistSettings(data: SettingsData) {
+/** Saves `change` over the row as it is now, so a page left open cannot undo a newer value. */
+async function persistSettings<T extends Partial<SettingsData>>(
+  change: (row: Partial<SettingsData>) => T,
+): Promise<T> {
+  writes++;
   const supabase = createClient();
+  const { data: row, error: readError } = await supabase
+    .from("admin_settings")
+    .select("data")
+    .eq("id", 1)
+    .single();
+  if (readError) throw readError;
+  const now = row.data as Partial<SettingsData>;
+  const changes = change(now);
   const { error } = await supabase
     .from("admin_settings")
-    .update({ data })
+    .update({ data: { ...now, ...changes } })
     .eq("id", 1);
   if (error) throw error;
+  writes++;
+  return changes;
+}
+
+function changeMonth(saved: BirthstoneSettings, slug: string, { visible, story }: MonthChange): BirthstoneSettings {
+  const others = saved.hidden.filter((item) => item !== slug);
+  return {
+    hidden: visible === undefined ? saved.hidden : visible ? others : [...others, slug],
+    stories: story ? { ...saved.stories, [slug]: story } : saved.stories,
+  };
 }
 
 export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
@@ -93,6 +126,7 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
     await get().refresh();
   },
   refresh: async () => {
+    const before = writes;
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -101,10 +135,12 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
         .eq("id", 1)
         .maybeSingle();
       if (error) throw error;
+      if (before !== writes) return;
       const saved = (data?.data ?? {}) as Partial<SettingsData>;
       set({
         store: { ...defaults.store, ...saved.store },
         shipping: { ...defaults.shipping, ...saved.shipping },
+        birthstones: { ...defaults.birthstones, ...saved.birthstones },
         loaded: true,
         failed: false,
         loadedAt: Date.now(),
@@ -124,7 +160,7 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
     const store = { ...prev, ...s };
     set({ store });
     try {
-      await persistSettings({ store, shipping: get().shipping });
+      await persistSettings(() => ({ store }));
     } catch (e) {
       set({ store: prev });
       throw e;
@@ -136,9 +172,24 @@ export const useAdminSettings = create<AdminSettingsState>()((set, get) => ({
     const shipping = { ...prev, ...sh };
     set({ shipping });
     try {
-      await persistSettings({ store: get().store, shipping });
+      await persistSettings(() => ({ shipping }));
     } catch (e) {
       set({ shipping: prev });
+      throw e;
+    }
+  },
+  setMonth: async (slug, change) => {
+    if (!get().loaded) throw new Error("Settings have not been read");
+    const prev = get().birthstones;
+    set({ birthstones: changeMonth(prev, slug, change) });
+    try {
+      set(
+        await persistSettings((row) => ({
+          birthstones: changeMonth({ ...defaults.birthstones, ...row.birthstones }, slug, change),
+        })),
+      );
+    } catch (e) {
+      set({ birthstones: prev });
       throw e;
     }
   },
