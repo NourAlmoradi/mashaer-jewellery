@@ -114,7 +114,7 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 
 | Component      | File               | Description                                                                                                             |
 | -------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `HomeSections` | `HomeSections.tsx` | One file composing all homepage sections: hero, trust strip, collections, featured, QR banner, story, testimonials, CTA |
+| `HomeSections` | `HomeSections.tsx` | One file composing all homepage sections: hero, trust strip, collections, featured, QR banner, story, testimonials, CTA. The collections section is one row: the admin's own collections, then the visible birth months. With no visible month it is a grid |
 | `EmblemDivider` | `EmblemDivider.tsx` | Seam between the bespoke invite and the QR banner: gold dust runs along the line and draws the emblem, each time the visitor scrolls down to it. Stroke paths and timing live in `emblemTimeline.ts`; the canvas code (`emblemDust.ts`) and `public/brand/` images load only when the seam is near. Still image under reduced motion |
 
 ### Birth months (`components/birthstones/`)
@@ -122,8 +122,10 @@ We've simplified the homepage from 13 sections to 7 focused, elegant sections to
 | Component       | File                | Description                                                                                                                                         |
 | --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DawnMirror`    | `DawnMirror.tsx`    | Homepage scene of the visible months; opens on the first one. Always shows the stone's own photo. `orbit.ts` and `dawnLight.ts` load when it is near |
-| `VelvetGallery` | `VelvetGallery.tsx` | Month cards and preview on `/collections`. The link to the products appears once the month has an active product                                    |
+| `VelvetGallery` | `VelvetGallery.tsx` | Month cards and preview on `/collections`                                                                                                           |
 | `MonthCover`    | `MonthCover.tsx`    | A month's photo; the original replaces an admin photo that fails to load                                                                            |
+
+Every month links to its pieces at `/products?collection=birthstone-NN`, whether it has any yet or not.
 
 A month's name, card sentence and photo live in the collection whose slug is `birthstone-01` to `birthstone-12`. Hidden months and homepage sentences live in `admin_settings` under `birthstones`. The admin edits both in `/admin/collections` → Birth months (`components/admin/BirthMonths.tsx`).
 

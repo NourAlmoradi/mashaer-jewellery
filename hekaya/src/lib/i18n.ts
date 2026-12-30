@@ -96,8 +96,8 @@ export const translations = {
     en: "The eye shows or hides a month, and the pencil edits its name, sentences and photo. To add products to a month, save it from the pencil first, then choose it under “Collection” in the product.",
   },
   birthstone_admin_hint: {
-    ar: "الصورة لبطاقة الشهر في صفحة المجموعات. أما الرئيسية فتعرض دائمًا صورة الحجر نفسه.",
-    en: "The photo is for the month's card on the Collections page. The homepage always shows the gemstone itself.",
+    ar: "الصورة لبطاقة الشهر في الرئيسية وصفحة المجموعات. أما مشهد الأحجار المتحرّك في الرئيسية فيعرض دائمًا صورة الحجر نفسه.",
+    en: "The photo is for the month's card on the homepage and the Collections page. The moving gemstone scene on the homepage always shows the gemstone itself.",
   },
   birthstone_shown: { ar: "شهرًا ظاهرة للزبائن", en: "months visible to customers" },
   birthstone_hidden: { ar: "مخفي", en: "Hidden" },
@@ -107,8 +107,8 @@ export const translations = {
   birthstone_card_line: { ar: "جملة البطاقة", en: "Card sentence" },
   birthstone_home_line: { ar: "جملة الرئيسية", en: "Homepage sentence" },
   birthstone_no_products: {
-    ar: "بلا منتجات نشطة، فلا يظهر رابط إليها",
-    en: "No active products, so customers see no link",
+    ar: "بلا منتجات نشطة، فيجد الزبائن صفحته فارغة",
+    en: "No active products, so customers find its page empty",
   },
   birthstone_visible: { ar: "ظاهر للزبائن", en: "Visible to customers" },
   birthstone_visible_help: {
@@ -309,6 +309,8 @@ export const translations = {
     en: "Newest treasures worth gifting and keeping",
   },
   view_all: { ar: "عرض الكل", en: "View All" },
+  previous: { ar: "السابق", en: "Previous" },
+  next: { ar: "التالي", en: "Next" },
 
   qr_section_eyebrow: { ar: "تجربة حصرية", en: "An Exclusive Experience" },
   qr_section_title: {

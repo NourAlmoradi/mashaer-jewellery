@@ -12,6 +12,7 @@ test.beforeAll(async () => {
   await reset();
 });
 
+const ROW = 'section[aria-labelledby="home-collections-title"]';
 const SCENE = 'section[aria-labelledby="birthstone-heading"]';
 const CARDS = 'button[id^="birthstone-"]';
 
@@ -96,8 +97,49 @@ test("the home scene opens on January, follows the Arabic order and links to the
   await expectMonth(scene, 2);
 
   await scene.locator("h2 a").click();
-  await expect(page).toHaveURL(new RegExp(`/collections#${slug(2)}$`));
-  await expect(page.locator("#" + slug(2))).toBeInViewport();
+  await expect(page).toHaveURL(new RegExp(`/products\\?collection=${slug(2)}$`));
+});
+
+test("the home collections show the visible months in one row, which the arrows move", async ({ page }) => {
+  await answer(page, monthSettings({ hidden: [slug(4)], stories: {} }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, new Tracker(page), "/");
+  const section = page.locator(ROW);
+  await section.scrollIntoViewIfNeeded();
+  const cards = section.locator("a[href*='collection=']");
+  await expect(cards).toHaveCount(11);
+  await expect(cards.first()).toContainText(name(1));
+  await expect(cards.nth(3)).toContainText(name(5));
+
+  const back = section.getByRole("button", { name: ar("previous") });
+  const on = section.getByRole("button", { name: ar("next") });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await expect(cards.last()).not.toBeInViewport();
+  await expect(async () => {
+    await on.click();
+    await expect(on).toHaveAttribute("aria-disabled", "true", { timeout: 300 });
+  }).toPass();
+  await expect(cards.last()).toBeInViewport();
+  await expect(back).toHaveAttribute("aria-disabled", "false");
+});
+
+test("the admin's own collections come before the months in the home row", async ({ page }) => {
+  await answer(page, { collections: [collectionRow({})], products: [pieceRow("one-collection")] });
+  await open(page, new Tracker(page), "/");
+  const cards = page.locator(ROW).locator("a[href*='collection=']");
+  await expect(cards).toHaveCount(13);
+  await expect(cards.first()).toContainText("هدايا");
+  await expect(cards.nth(1)).toContainText(name(1));
+  await page.locator(ROW).scrollIntoViewIfNeeded();
+  await expect(cards.first()).toBeInViewport();
+});
+
+test("a month's link opens the shop on its own pieces", async ({ page }) => {
+  const other = { ...pieceRow("one-collection"), id: "two", slug: "two", name: { ar: "سوار", en: "Bracelet" } };
+  await answer(page, { collections: [collectionRow({}), collectionRow({ id: "one-month", slug: slug(10) })], products: [pieceRow("one-month"), other] });
+  await open(page, new Tracker(page), `/products?collection=${slug(10)}`);
+  await expect(page.locator("main a[href='/product/one-piece']")).toBeVisible();
+  await expect(page.locator("main a[href='/product/two']")).toHaveCount(0);
 });
 
 test("months chosen quickly blend into each other without a cut", async ({ page }) => {
@@ -190,20 +232,19 @@ test("the cards show one image each and the preview wraps in both directions", a
   await expect(last).toBeFocused();
 });
 
-test("a month shows its collection's name and photo, and links to its pieces once it has any", async ({ page }) => {
+test("a month shows its collection's name and photo, and every month links to its pieces", async ({ page }) => {
   const month = collectionRow({ id: "one-month", slug: slug(10), name: { ar: "وردي", en: "Rose" }, image: "/hero/firsts-desktop.webp" });
-  await answer(page, { collections: [month], products: [pieceRow("one-month")] });
+  await answer(page, { collections: [month] });
   await open(page, new Tracker(page), "/collections");
   const card = page.locator("#" + slug(10));
   await expect(card).toContainText("وردي");
   await expect(card.locator("img")).toHaveAttribute("src", /firsts-desktop/);
-  await expect(page.locator("main a[href*='collection=one-month']")).toHaveCount(0);
   await card.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("link")).toHaveAttribute("href", "/products?collection=one-month");
+  await expect(dialog.getByRole("link")).toHaveAttribute("href", `/products?collection=${slug(10)}`);
   await dialog.getByRole("button", { name: ar("birthstone_next") }).click();
   await expect(dialog.getByRole("heading")).toHaveText(name(11));
-  await expect(dialog.getByRole("link"), "a month without pieces has nowhere to go").toHaveCount(0);
+  await expect(dialog.getByRole("link")).toHaveAttribute("href", `/products?collection=${slug(11)}`);
 
   // The scene is drawn for the designer's photos, so its backdrop is always the stone's own.
   const scene = await openScene(page);

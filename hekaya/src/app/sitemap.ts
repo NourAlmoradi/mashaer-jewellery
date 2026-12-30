@@ -101,10 +101,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         !isBirthstone(c) ||
         (!hiddenMonths.includes(c.slug ?? "") && products.some((p) => p.isActive && p.collection === c.id)),
     )
-    // /products?collection=<id> is the real working filter (ProductsExplorer);
+    // /products?collection=<id, or a birth month's slug> is the real working filter (ProductsExplorer);
     // /collections ignores query params, so don't emit dead-end URLs.
     .map((c) => ({
-      url: `${SITE_URL}/products?collection=${c.id}`,
+      url: `${SITE_URL}/products?collection=${isBirthstone(c) ? c.slug : c.id}`,
       lastModified: now,
       changeFrequency: "weekly",
       priority: 0.6,

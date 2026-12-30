@@ -18,7 +18,7 @@ export default async function HomePage() {
     <>
       <Hero />
       <TrustBadges />
-      <CollectionShowcase />
+      <CollectionShowcase setup={setup} />
       <DawnMirror setup={setup} />
       <FeaturedProducts />
       <BespokeInvite />

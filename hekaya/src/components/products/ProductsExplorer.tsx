@@ -24,12 +24,10 @@ export function ProductsExplorer() {
   const products = useProducts();
   // Null until the settings are read, so a hidden month's filter never flashes.
   const hiddenMonths = useAdminSettings((s) => (s.loaded || s.failed ? s.birthstones.hidden : null));
-  // A birth month is a filter only while visitors see it and it has pieces.
-  const collections = useCollections().filter(
-    (c) =>
-      !isBirthstone(c) ||
-      (hiddenMonths?.includes(c.slug ?? "") === false &&
-        products.some((p) => p.isActive && p.collection === c.id)),
+  const allCollections = useCollections();
+  // A birth month is a filter only while visitors see it.
+  const collections = allCollections.filter(
+    (c) => !isBirthstone(c) || hiddenMonths?.includes(c.slug ?? "") === false,
   );
   const state = useCatalogState();
   const refresh = useCatalogStore((s) => s.refresh);
@@ -39,7 +37,9 @@ export function ProductsExplorer() {
   const initialCategory = params.get("category") || "";
   const searchQuery = params.get("q")?.trim().toLocaleLowerCase() || "";
 
-  const [collection, setCollection] = useState(initialCollection);
+  const [chosen, setCollection] = useState(initialCollection);
+  // A birth month's link names its slug.
+  const collection = allCollections.find((c) => c.slug === chosen)?.id ?? chosen;
   const [category, setCategory] = useState(initialCategory);
   const [sort, setSort] = useState<"new" | "low" | "high" | "pop">("new");
   const [openFilters, setOpenFilters] = useState(false);

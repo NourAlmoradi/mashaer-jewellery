@@ -3,11 +3,13 @@
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Diamond, QrCode, LockKeyhole } from "lucide-react";
+import { ArrowLeft, ArrowRight, Diamond, QrCode, LockKeyhole } from "lucide-react";
 import { useT } from "@/lib/useT";
 import { useCollections } from "@/lib/useCollections";
-import { isBirthstone } from "@/lib/birthstones";
+import { isBirthstone, type MonthSetup } from "@/lib/birthstones";
+import { useMonths } from "@/lib/useMonths";
 import { useCatalogState, useProducts } from "@/lib/useProducts";
+import { MonthCover } from "@/components/birthstones/MonthCover";
 import { ProductCard } from "@/components/products/ProductCard";
 import { Logo } from "@/components/ui/Logo";
 import { ProductCardSkeleton, Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
@@ -243,17 +245,78 @@ export function TrustBadges() {
   );
 }
 
-export function CollectionShowcase() {
-  const { t, tx } = useT();
+/** `setup` puts the birth months in the page's HTML, so they do not wait for the catalogue. */
+export function CollectionShowcase({ setup }: { setup: MonthSetup }) {
+  const { t, tx, dir } = useT();
   const collections = useCollections().filter((collection) => !isBirthstone(collection));
+  const months = useMonths(setup);
   const products = useProducts();
   const state = useCatalogState();
+  const row = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<"start" | "middle" | "end" | "all">("start");
+  // An arrow brings four photos at once, so a mouse over the section asks for them ahead of the press.
+  const [ahead, setAhead] = useState(false);
+
+  const cards = [
+    ...collections.map((collection, i) => ({
+      id: collection.id,
+      href: `/products?collection=${encodeURIComponent(collection.id)}`,
+      name: tx(collection.name),
+      line: `${products.filter((product) => product.isActive && product.collection === collection.id).length} ${t("products_count_label")}`,
+      velvet: undefined,
+      photo: (
+        <Image
+          src={collection.image || COLLECTION_IMAGES[i % COLLECTION_IMAGES.length]}
+          alt={tx(collection.name)}
+          fill
+          sizes="(max-width: 639px) 85vw, (max-width: 1023px) 45vw, 400px"
+          quality={90}
+        />
+      ),
+    })),
+    ...months.map((month) => ({
+      id: month.slug,
+      href: month.href,
+      name: tx(month.name),
+      line: tx(month.month),
+      velvet: month.velvet,
+      // Asked for wider than its card, which shows only part of the photo's width.
+      photo: <MonthCover month={month} sizes="(max-width: 639px) 330px, (max-height: 700px) 600px, 760px" quality={82} eager={ahead} portrait />,
+    })),
+  ];
+  const count = cards.length;
+
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const sync = () => {
+      const left = Math.abs(el.scrollLeft);
+      const most = el.scrollWidth - el.clientWidth;
+      setPlace(most < 8 ? "all" : left < 8 ? "start" : left > most - 8 ? "end" : "middle");
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    el.addEventListener("scroll", sync, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", sync);
+    };
+  }, [count, collections.length]);
+
+  const turn = (step: 1 | -1) => {
+    const el = row.current!;
+    el.scrollBy({ left: el.clientWidth * 0.63 * (dir === "rtl" ? -step : step) });
+  };
 
   // A failed read hides the section, like an empty one.
-  if (state === "failed" || (state === "ready" && !collections.length)) return null;
+  if (!count && state !== "loading") return null;
 
   return (
-    <section className={styles.catalogSection} aria-labelledby="home-collections-title">
+    <section
+      className={styles.catalogSection}
+      aria-labelledby="home-collections-title"
+      onPointerEnter={(event) => event.pointerType === "mouse" && setAhead(true)}
+    >
       <div className={styles.container}>
         <div className={styles.sectionHeader}>
           <div>
@@ -261,9 +324,21 @@ export function CollectionShowcase() {
             <h2 id="home-collections-title" className={styles.title}>{t("home_collections_title")}</h2>
             <p className={styles.description}>{t("home_collections_desc")}</p>
           </div>
-          <Link href="/collections#collections" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
+          <div className={styles.headerEnd}>
+            {months.length > 0 && place !== "all" && (
+              <div className={styles.rowArrows}>
+                <button type="button" aria-label={t("previous")} aria-disabled={place === "start"} onClick={() => turn(-1)}>
+                  <ArrowLeft className={styles.arrow} size={18} strokeWidth={1.5} aria-hidden />
+                </button>
+                <button type="button" aria-label={t("next")} aria-disabled={place === "end"} onClick={() => turn(1)}>
+                  <DirectionArrow />
+                </button>
+              </div>
+            )}
+            <Link href="/collections" className={styles.textLink}>{t("view_all")} <DirectionArrow /></Link>
+          </div>
         </div>
-        {state === "loading" ? (
+        {!count && (
           <SkeletonGroup className={styles.collections}>
             {Array.from({ length: 3 }, (_, i) => (
               <div key={i} className={styles.collection}>
@@ -277,39 +352,32 @@ export function CollectionShowcase() {
               </div>
             ))}
           </SkeletonGroup>
-        ) : (
-          <div className={styles.collections}>
-            {collections.map((collection, i) => {
-              const count = products.filter((product) => product.isActive && product.collection === collection.id).length;
-              return (
-                <Link
-                  key={collection.id}
-                  href={`/products?collection=${encodeURIComponent(collection.id)}`}
-                  className={styles.collection}
-                >
-                  <div className={styles.collectionImage}>
-                    <Image
-                      src={collection.image || COLLECTION_IMAGES[i % COLLECTION_IMAGES.length]}
-                      alt={tx(collection.name)}
-                      fill
-                      sizes="(max-width: 639px) 85vw, (max-width: 1023px) 45vw, 400px"
-                      quality={90}
-                    />
-                    <span className={styles.collectionNumber} aria-hidden>{String(i + 1).padStart(2, "0")}</span>
-                  </div>
-                  <div className={styles.collectionCaption}>
-                    <div>
-                      <h3>{tx(collection.name)}</h3>
-                      <p>{count} {t("products_count_label")}</p>
-                    </div>
-                    <span className={styles.roundArrow}><DirectionArrow /></span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
         )}
       </div>
+      {count > 0 && (
+        // A new key returns the row to its start when the admin's own collections arrive before the months.
+        <div
+          key={collections.length}
+          ref={row}
+          className={months.length ? styles.collectionRow : `${styles.container} ${styles.collections}`}
+        >
+          {cards.map((card, i) => (
+            <Link key={card.id} href={card.href} prefetch={card.velvet ? false : undefined} className={styles.collection}>
+              <div className={styles.collectionImage} style={{ background: card.velvet }}>
+                {card.photo}
+                <span className={styles.collectionNumber} aria-hidden>{String(i + 1).padStart(2, "0")}</span>
+              </div>
+              <div className={styles.collectionCaption}>
+                <div>
+                  <h3>{card.name}</h3>
+                  <p>{card.line}</p>
+                </div>
+                <span className={styles.roundArrow}><DirectionArrow /></span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

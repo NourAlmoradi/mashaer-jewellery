@@ -76,8 +76,8 @@ export default function AdminCollections() {
   const refreshSettings = useAdminSettings((s) => s.refresh);
   const setMonth = useAdminSettings((s) => s.setMonth);
   const months = useMemo(
-    () => monthEditions(collections, allProducts, birthstoneSettings),
-    [collections, allProducts, birthstoneSettings],
+    () => monthEditions(collections, birthstoneSettings),
+    [collections, birthstoneSettings],
   );
   const regular = useMemo(() => collections.filter((c) => !isBirthstone(c)), [collections]);
   const monthsReady = state === "ready" && settingsLoaded;

@@ -19,10 +19,9 @@ const [january, february, march] = birthstones;
 
 const NOTHING_SAVED = { hidden: [], stories: {} };
 const linked = (stone, extra = {}) => ({ id: "c-" + stone.number, slug: stone.slug, name: { ar: "اسم جديد", en: "New name" }, description: { ar: "وصف جديد", en: "New line" }, image: "/new.jpg", isActive: true, ...extra });
-const piece = (stone, extra = {}) => ({ id: "p", collection: "c-" + stone.number, isActive: true, ...extra });
 
-test("with nothing saved, all twelve months keep their own words, photo and stone", () => {
-  const editions = monthEditions([], [], NOTHING_SAVED);
+test("with nothing saved, all twelve months keep their own words, photo and stone, and link to their pieces", () => {
+  const editions = monthEditions([], NOTHING_SAVED);
   assert.equal(editions.length, 12);
   for (const [i, month] of editions.entries()) {
     const stone = birthstones[i];
@@ -31,12 +30,12 @@ test("with nothing saved, all twelve months keep their own words, photo and ston
       [month.name, month.description, month.story, month.cover, month.gem].map(plain),
       [stone.name, stone.description, stone.story, stone.cover, stone.gem].map(plain),
     );
-    assert.equal(month.href, undefined);
+    assert.equal(month.href, "/products?collection=birthstone-" + stone.number);
   }
 });
 
 test("a month shows the name, card sentence and photo of its collection", () => {
-  const [month, next] = monthEditions([linked(january)], [], NOTHING_SAVED);
+  const [month, next] = monthEditions([linked(january)], NOTHING_SAVED);
   assert.deepEqual(plain(month.name), { ar: "اسم جديد", en: "New name" });
   assert.deepEqual(plain(month.description), { ar: "وصف جديد", en: "New line" });
   assert.equal(month.cover, "/new.jpg");
@@ -46,29 +45,20 @@ test("a month shows the name, card sentence and photo of its collection", () => 
 
 test("a sentence or photo left empty falls back to the original, one language at a time", () => {
   const settings = { hidden: [], stories: { [january.slug]: { ar: "جملة الرئيسية", en: "  " } } };
-  const [month] = monthEditions([linked(january, { image: undefined, description: { ar: " ", en: "New line" } })], [], settings);
+  const [month] = monthEditions([linked(january, { image: undefined, description: { ar: " ", en: "New line" } })], settings);
   assert.deepEqual(plain(month.description), { ar: january.description.ar, en: "New line" });
   assert.deepEqual(plain(month.story), { ar: "جملة الرئيسية", en: january.story.en });
   assert.equal(month.cover, january.cover);
 });
 
 test("a collection that is not active changes nothing", () => {
-  const [month] = monthEditions([linked(january, { isActive: false })], [piece(january)], NOTHING_SAVED);
+  const [month] = monthEditions([linked(january, { isActive: false })], NOTHING_SAVED);
   assert.deepEqual(plain(month.name), plain(january.name));
   assert.equal(month.cover, january.cover);
-  assert.equal(month.href, undefined);
-});
-
-test("a month links to its pieces only while it has active ones", () => {
-  const href = (...pieces) => monthEditions([linked(january)], pieces, NOTHING_SAVED)[0].href;
-  assert.equal(href(), undefined);
-  assert.equal(href(piece(january, { isActive: false })), undefined);
-  assert.equal(href(piece(february)), undefined);
-  assert.equal(href(piece(january, { isActive: false }), piece(january)), "/products?collection=c-01");
 });
 
 test("a hidden month is marked, and the order stays January to December", () => {
-  const editions = plain(monthEditions([linked(march)], [], { hidden: [march.slug, "birthstone-99"], stories: {} }));
+  const editions = plain(monthEditions([linked(march)], { hidden: [march.slug, "birthstone-99"], stories: {} }));
   assert.deepEqual(editions.filter((m) => !m.visible).map((m) => m.slug), [march.slug]);
   assert.deepEqual(editions.map((m) => m.index), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });

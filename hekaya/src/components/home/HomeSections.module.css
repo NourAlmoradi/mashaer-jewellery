@@ -164,10 +164,30 @@
 .featuredSection { background: #f1eee8; }
 .sectionHeader { display: flex; justify-content: space-between; align-items: end; gap: 30px; margin-bottom: 38px; }
 .sectionHeader .textLink { flex-shrink: 0; }
+.headerEnd { display: flex; align-items: center; gap: 28px; flex-shrink: 0; }
+.rowArrows { display: flex; gap: 10px; }
+.rowArrows button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #d7ccb9; border-radius: 50%; color: #4d3b26; cursor: pointer; transition: background .2s, opacity .3s; }
+.rowArrows button:hover { background: #e9dfcd; }
+.rowArrows button[aria-disabled="true"] { opacity: .35; background: none; cursor: default; }
 .title { color: #30251c; font-size: clamp(38px, 3vw, 50px); line-height: 1.16; margin-top: 16px; }
 .description { font-size: clamp(14px, .3vw + 12px, 16px); line-height: 1.85; color: #72665b; margin-top: 20px; max-width: 540px; }
 .collections { display: flex; flex-wrap: wrap; justify-content: center; gap: 32px 24px; }
 .collection { width: calc((100% - 48px) / 3); }
+/* The row runs off both edges of the screen, and its first card lines up with `.container`. */
+.collectionRow {
+  --side: max(40px, (100% - 1200px) / 2);
+  display: flex;
+  justify-content: safe center;
+  gap: 24px;
+  padding: 4px var(--side);
+  scroll-padding-inline: var(--side);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+/* On a short screen the cards narrow, so the title, the photo and its name fit it together. */
+.collectionRow .collection { flex: none; width: clamp(220px, min(20vw, (100svh - 346px) * .8), 282px); scroll-snap-align: start; }
 .collectionImage { position: relative; aspect-ratio: 4 / 5; background: #eee4d5; overflow: hidden; }
 .collectionImage img { object-fit: cover; transition: transform .6s ease; }
 .collection:hover img { transform: scale(1.035); }
@@ -337,6 +357,7 @@
   .title { font-size: clamp(30px, 8vw, 38px); margin-top: 12px; }
   :global([dir="rtl"]) .title { font-size: clamp(29px, 7.5vw, 34px); }
   .description { font-size: 14px; margin-top: 16px; }
+  .collectionRow { --side: 20px; gap: 14px; }
   .products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px 14px; }
   .memoryInner { grid-template-columns: 1fr; gap: 32px; }
   .memoryVisual { aspect-ratio: 1.1 / 1; min-height: 340px; }
@@ -371,6 +392,8 @@
   .collections { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scroll-snap-type: x mandatory; gap: 18px; padding-bottom: 10px; }
   .collection { width: 85%; flex-shrink: 0; scroll-snap-align: start; }
   .collection:only-child { width: 100%; }
+  .collectionRow .collection { width: 62vw; }
+  .rowArrows { display: none; }
 }
 
 @media (max-width: 374px) and (orientation: portrait) {
@@ -400,7 +423,9 @@
   .primaryButton,
   .darkButton,
   .roundArrow,
+  .rowArrows button,
   .heroMedia,
   .heroPanel { transition: none; }
+  .collectionRow { scroll-behavior: auto; }
   .slideProgress { animation: none; transform: scaleX(1); }
 }

@@ -62,7 +62,6 @@ function Scene({ months }: { months: MonthEdition[] }) {
   const order = months.map((item) => item.slug).join();
   const top = layers.at(-1);
   const second = locale === "ar" ? "en" : "ar";
-  const link = "/collections#" + stone.slug;
 
   if (near && top?.month !== stone.index) {
     setLayers([
@@ -158,10 +157,10 @@ function Scene({ months }: { months: MonthEdition[] }) {
         </div>
         <canvas aria-hidden="true" />
         <Link
-          href={link}
+          href={stone.href}
           className={styles.gem}
           prefetch={false}
-          aria-label={t("birthstone_maison") + " · " + tx(stone.month)}
+          aria-label={tx(stone.month) + " · " + tx(stone.name)}
         >
           {layers.map((layer) => {
             const { gem, rgb } = birthstones[layer.month];
@@ -209,7 +208,7 @@ function Scene({ months }: { months: MonthEdition[] }) {
         <div key={stone.slug} className={styles.words}>
           <p className={styles.eyebrow}><span aria-hidden="true">✦</span>{t("birthstone_month")} {tx(stone.month)}</p>
           <h2 id="birthstone-heading" data-long={tx(stone.name).length > 11}>
-            <Link href={link} prefetch={false}>
+            <Link href={stone.href} prefetch={false}>
               {tx(stone.name)}
               {/* Its font belongs to the other language, so it waits until the scene is near. */}
               {near && <em lang={second} dir={second === "ar" ? "rtl" : "ltr"}>{stone.name[second]}</em>}

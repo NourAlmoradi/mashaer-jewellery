@@ -115,7 +115,7 @@ function MonthPreview({ months, start, close }: {
             <p>{tx(month.month)}</p>
             <h2 id="month-title">{tx(month.name)}</h2>
             <p>{tx(month.description)}</p>
-            {month.href && <Link href={month.href} prefetch={false}>{t("view_collection")} <ArrowRight size={16} className="rtl:rotate-180" /></Link>}
+            <Link href={month.href} prefetch={false}>{t("view_collection")} <ArrowRight size={16} className="rtl:rotate-180" /></Link>
           </div>
           <button type="button" aria-label={t("birthstone_next")} onClick={() => move(1)}>
             <ChevronRight className="rtl:rotate-180" />
