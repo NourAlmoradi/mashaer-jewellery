@@ -158,7 +158,7 @@ A month's name, card sentence and photo live in the collection whose slug is `bi
 | `useProducts.ts`    | Merged catalogue: `customProducts + seedProducts (with overrides) − hiddenProductIds` |
 | `useCollections.ts` | Active, sorted collections — seeds the data store once from `data/products.ts`        |
 | `birthstones.ts`    | The twelve months: original texts, photos and colours, merged with the admin's edits  |
-| `monthSetup.ts`     | Server read of the admin's months for the page's HTML; cached until a save drops it   |
+| `monthSetup.ts`     | Server read of the admin's months for the HTML; cached 1 min or until the admin saves |
 | `useMonths.ts`      | The months visitors see: the server's copy, then the live values                      |
 | `i18n.ts`           | Hand-rolled bilingual dictionary + `t()` lookup                                       |
 | `qr.ts`             | `qrcode` wrapper — gold-on-white data-URL PNGs + `memoryUrlFor(token)`                |
